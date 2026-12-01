@@ -394,6 +394,9 @@ class LojinhaAdminServerTest {
         override suspend fun deleteItem(id: String) {
             fakeShoppingListItems.removeIf { it.id == id }
         }
+        override suspend fun clearItemsBySource(source: ShoppingListSource) {
+            fakeShoppingListItems.removeIf { it.source == source }
+        }
         override suspend fun clearAllItems() {
             fakeShoppingListItems.clear()
         }
@@ -2243,6 +2246,138 @@ class LojinhaAdminServerTest {
                 HttpResponse.BodyHandlers.ofString()
             )
             assertEquals(401, revokedApiRes.statusCode())
+        } finally {
+            isolatedServer.stop()
+            Thread.sleep(200)
+        }
+    }
+
+    @Test
+    fun testDiningHallLoginAndEndpointIsolation() {
+        val isolatedPort = 18082
+        val dhMasterItems = mutableListOf<DiningHallMasterItem>()
+        val dhShoppingItems = mutableListOf(
+            ShoppingListItem(id = "loj-1", name = "Lojinha Soda", quantity = "5", source = ShoppingListSource.LOJINHA, sortOrder = 0)
+        )
+        val isolatedShoppingRepo = object : ShoppingListRepository {
+            override fun getItemsFlow(): Flow<List<ShoppingListItem>> = flowOf(dhShoppingItems.toList())
+            override suspend fun getAllItems(): List<ShoppingListItem> = dhShoppingItems.sortedBy { it.sortOrder }
+            override suspend fun addOrUpdateItem(item: ShoppingListItem) {
+                val id = item.id.ifBlank { "dh-${dhShoppingItems.size + 1}" }
+                dhShoppingItems.add(item.copy(id = id, sortOrder = dhShoppingItems.size))
+            }
+            override suspend fun updateItem(item: ShoppingListItem) {
+                val idx = dhShoppingItems.indexOfFirst { it.id == item.id }
+                if (idx >= 0) dhShoppingItems[idx] = item
+            }
+            override suspend fun confirmItem(id: String) {}
+            override suspend fun unconfirmItem(id: String) {}
+            override suspend fun updateItemsOrder(items: List<ShoppingListItem>) {}
+            override suspend fun deleteItem(id: String) { dhShoppingItems.removeIf { it.id == id } }
+            override suspend fun clearItemsBySource(source: ShoppingListSource) { dhShoppingItems.removeIf { it.source == source } }
+            override suspend fun clearAllItems() { dhShoppingItems.clear() }
+            override suspend fun commitExportBaseline() {}
+        }
+        val isolatedMasterRepo = object : DiningHallMasterRepository {
+            override fun getItemsFlow(): Flow<List<DiningHallMasterItem>> = flowOf(dhMasterItems.toList())
+            override suspend fun getAllItems(): List<DiningHallMasterItem> = dhMasterItems.sortedBy { it.sortOrder }
+            override suspend fun addOrUpdateItem(item: DiningHallMasterItem) {
+                val id = item.id.ifBlank { "m-${dhMasterItems.size + 1}" }
+                dhMasterItems.add(item.copy(id = id, sortOrder = dhMasterItems.size))
+            }
+            override suspend fun updateItem(item: DiningHallMasterItem) {}
+            override suspend fun updateItemsOrder(items: List<DiningHallMasterItem>) {}
+            override suspend fun deleteItem(id: String) { dhMasterItems.removeIf { it.id == id } }
+        }
+        val dhSettings = SystemSettings(
+            adminPasswordHash = de.joelneumann.lojinha.security.PasswordHasher.hash("AdminSecret#99"),
+            diningHallLoginName = "Refeitorio",
+            diningHallPasswordHash = de.joelneumann.lojinha.security.PasswordHasher.hash("KitchenPass#1")
+        )
+        val dhSettingsRepo = object : SettingsRepository {
+            override fun getSettingsFlow(): Flow<SystemSettings> = flowOf(dhSettings)
+            override suspend fun getSettings(): SystemSettings = dhSettings
+            override suspend fun updateSettings(settings: SystemSettings, notifyDataChanged: Boolean) {}
+        }
+        val isolatedServer = LojinhaAdminServer(
+            productRepository = fakeProductRepo,
+            userRepository = fakeUserRepo,
+            transactionRepository = fakeTransactionRepo,
+            billingListRepository = fakeBillingListRepo,
+            settingsRepository = dhSettingsRepo,
+            shoppingListRepository = isolatedShoppingRepo,
+            diningHallMasterRepository = isolatedMasterRepo,
+            port = isolatedPort,
+            sessionStoreFile = null
+        )
+        isolatedServer.start()
+        Thread.sleep(500)
+        try {
+            val client = HttpClient.newHttpClient()
+            val loginRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/login"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Refeitorio","password":"KitchenPass#1"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, loginRes.statusCode())
+            val loginBody = testJson.decodeFromString<UnifiedLoginResponse>(loginRes.body())
+            assertTrue(loginBody.success)
+            assertEquals("DINING_HALL", loginBody.role)
+            val dhCookie = loginRes.headers().allValues("Set-Cookie")
+                .first { it.startsWith("lojinha_dining_hall_session=") }
+                .substringBefore(";")
+
+            // Cannot access Admin endpoints
+            val adminAttempt = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/admin/shopping-list"))
+                    .header("Cookie", dhCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(401, adminAttempt.statusCode())
+
+            // Can add Master List item and add to Shopping List
+            val addMaster = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/dining-hall/master-list/item"))
+                    .header("Cookie", dhCookie)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"name":"Sabão em pó","defaultQuantity":"2","category":"Limpeza"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, addMaster.statusCode())
+
+            // State returns only DINING_HALL shopping items (never Lojinha items)
+            val stateRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/dining-hall/state"))
+                    .header("Cookie", dhCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, stateRes.statusCode())
+            val state = testJson.decodeFromString<DiningHallStateResponse>(stateRes.body())
+            assertEquals(0, state.shoppingItems.size)
+            assertEquals(1, state.masterItems.size)
+            assertEquals("Limpeza", state.masterItems.first().category)
+
+            // Cannot delete Lojinha item via Dining Hall endpoint
+            val deleteLojinhaAttempt = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/dining-hall/shopping-list/item/loj-1"))
+                    .header("Cookie", dhCookie)
+                    .DELETE()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(403, deleteLojinhaAttempt.statusCode())
         } finally {
             isolatedServer.stop()
             Thread.sleep(200)

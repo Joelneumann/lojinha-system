@@ -18,6 +18,7 @@ import de.joelneumann.lojinha.data.entity.*
         AdminNoteEntity::class,
         ProductStockAdjustmentEntity::class,
         ShoppingListItemEntity::class,
+        DiningHallMasterItemEntity::class,
         VeggieUnitTypeEntity::class,
         VeggieProductEntity::class,
         VeggieOrderRoundEntity::class,
@@ -25,7 +26,7 @@ import de.joelneumann.lojinha.data.entity.*
         VeggieOrderEntryEntity::class,
         VeggieUserFavoriteEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -39,5 +40,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun adminNoteDao(): AdminNoteDao
     abstract fun productStockAdjustmentDao(): ProductStockAdjustmentDao
     abstract fun shoppingListItemDao(): ShoppingListItemDao
+    abstract fun diningHallMasterItemDao(): DiningHallMasterItemDao
     abstract fun veggieOrderDao(): VeggieOrderDao
 }

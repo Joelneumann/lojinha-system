@@ -1099,6 +1099,51 @@ object GermanStrings : AppStrings {
     override val scaleInputOffLabel = "Eingabe AUS (Manuell)"
     override val scaleReadyCellLabel = "Bereit für Zelle"
     override val scaleNonWeightCellHint = "Keine Gewichtszelle"
+
+    // Dining Hall Login Settings & Portal
+    override val diningHallPasswordTitle = "Speisesaal-Portal Login"
+    override fun diningHallPasswordSubtitle(diningHallLoginName: String) =
+        "Ermöglicht Webzugriff auf die Speisesaal-Einkaufsliste & Masterliste mit Benutzername \"$diningHallLoginName\"."
+    override val diningHallLoginNameLabel = "Speisesaal-Benutzername"
+    override val diningHallLoginNamePlaceholder = "DiningHall"
+    override val diningHallLoginNameEmptyError = "Speisesaal-Benutzername darf nicht leer sein"
+    override val diningHallLoginNameTooLongError = "Speisesaal-Benutzername darf maximal 50 Zeichen haben"
+    override val diningHallLoginNameReservedAdminError = "Speisesaal-Benutzername darf nicht \"Admin\" sein"
+    override fun diningHallLoginNameDuplicateUserError(userName: String) =
+        "Speisesaal-Benutzername kollidiert mit Benutzer \"$userName\""
+    override val diningHallLoginNameConflictBuyerError =
+        "Speisesaal-Benutzername darf nicht dem Käufer-Benutzernamen entsprechen"
+    override val diningHallPasswordPlaceholder = "Neues Speisesaal-Passwort"
+    override val diningHallPasswordConfiguredBadge = "Konfiguriert"
+    override val diningHallPasswordNotConfiguredBadge = "Nicht konfiguriert"
+    override val clearDiningHallPasswordBtn = "Passwort löschen"
+    override val diningHallPortalTitle = "Speisesaal — Einkaufsliste"
+    override val diningHallTabShoppingList = "Einkaufsliste"
+    override val diningHallTabMasterList = "Masterliste"
+    override val diningHallSourceBadge = "Speisesaal"
+    override val lojinhaSourceBadge = "Lojinha"
+    override val shoppingListFilterAll = "Alle"
+    override val shoppingListFilterLojinha = "Lojinha"
+    override val shoppingListFilterDiningHall = "Speisesaal"
+    override val shoppingListEstimatedTotalLabel = "Gesch. Summe"
+    override val shoppingListEstimatedPricePlaceholder = "Gesch. R$"
+    override val shoppingListCategoryPlaceholder = "Kategorie (optional)"
+    override val shoppingListUncategorizedLabel = "Ohne Kategorie"
+    override val shoppingListExportScopeTitle = "Exportbereich"
+    override fun shoppingListExportFilteredOnlyOption(sourceLabel: String, count: Int) =
+        "Nur $sourceLabel ($count Einträge)"
+    override fun shoppingListExportAllOption(count: Int) =
+        "Alle Einträge ($count Einträge)"
+    override val diningHallMasterSelectAll = "Alle auswählen"
+    override val diningHallMasterDeselectAll = "Auswahl aufheben"
+    override fun diningHallMasterAddSelectedBtn(count: Int) = "Ausgewählte ($count) zur Liste"
+    override val diningHallMasterAddSingleBtn = "+ Hinzufügen"
+    override val diningHallMasterDefaultQtyPlaceholder = "Standardmenge"
+    override val diningHallMasterImportCsvBtn = "CSV importieren"
+    override fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int) =
+        "$imported Einträge importiert ($skipped übersprungen)"
+    override val diningHallMasterEmptyTitle = "Masterliste ist leer"
+    override val diningHallMasterEmptyHint = "Fügen Sie oben Lojinha-Produkte oder eigene Artikel hinzu, oder importieren Sie eine CSV."
 }
 
 

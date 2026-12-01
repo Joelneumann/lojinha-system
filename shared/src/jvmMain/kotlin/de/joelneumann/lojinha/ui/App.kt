@@ -643,12 +643,17 @@ fun App(
                             veggieViewModel = adminVeggieViewModel,
                             settingsViewModel = adminSettingsViewModel,
                             defaultSaveDirectory = defaultSaveDir,
-                            onExportShoppingListPdf = { language ->
+                            onExportShoppingListPdf = { language, filterSource ->
                                 if (!isExportingShoppingListPdf) {
                                     isExportingShoppingListPdf = true
                                     coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                                         try {
-                                            val items = effectiveShoppingListRepo.getAllItems()
+                                            val allItems = effectiveShoppingListRepo.getAllItems()
+                                            val items = if (filterSource != null) {
+                                                allItems.filter { it.source == filterSource }
+                                            } else {
+                                                allItems
+                                            }
                                             val products = effectiveProductRepo.getAllProducts()
                                             val targetDir = java.io.File(defaultSaveDir)
                                             if (!targetDir.exists()) targetDir.mkdirs()
@@ -658,9 +663,12 @@ fun App(
                                                 outputFile = targetFile,
                                                 items = items,
                                                 language = language,
-                                                products = products
+                                                products = products,
+                                                filterSource = filterSource
                                             )
-                                            effectiveShoppingListRepo.commitExportBaseline()
+                                            if (filterSource == null) {
+                                                effectiveShoppingListRepo.commitExportBaseline()
+                                            }
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                                                 adminShoppingListViewModel.setExportResultPath(targetFile.absolutePath)
                                             }

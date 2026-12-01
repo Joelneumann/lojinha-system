@@ -24,6 +24,7 @@ import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.i18n.LanguageManager
 import de.joelneumann.lojinha.ui.screens.BuyerVeggiePortalScreen
 import de.joelneumann.lojinha.ui.screens.CustomerNetworkPortalScreen
+import de.joelneumann.lojinha.ui.screens.DiningHallPortalScreen
 import de.joelneumann.lojinha.ui.screens.admin.AdminScreen
 import de.joelneumann.lojinha.ui.theme.LojinhaTheme
 import de.joelneumann.lojinha.ui.theme.WEB_UI_SCALE_FACTOR
@@ -32,6 +33,7 @@ import de.joelneumann.lojinha.ui.utils.setBrowserBeforeUnloadWarning
 import de.joelneumann.lojinha.ui.viewmodel.BuyerVeggiePriceDraft
 import de.joelneumann.lojinha.ui.viewmodel.BuyerVeggieViewModel
 import de.joelneumann.lojinha.ui.viewmodel.CustomerVeggieViewModel
+import de.joelneumann.lojinha.ui.viewmodel.DiningHallViewModel
 import de.joelneumann.lojinha.ui.viewmodel.TransactionHistoryViewModel
 import de.joelneumann.lojinha.ui.viewmodel.admin.*
 import kotlinx.coroutines.cancel
@@ -44,6 +46,7 @@ import kotlinx.serialization.json.Json
 private enum class WebPortalScreen {
     CUSTOMER_PORTAL,
     BUYER_PORTAL,
+    DINING_HALL_PORTAL,
     ADMIN_PANEL
 }
 
@@ -71,6 +74,7 @@ fun main() {
         val customerTransactionRepository = remember { HttpCustomerTransactionRepository(customerNetworkClient) }
         val buyerNetworkClient = remember { BuyerNetworkClient() }
         val buyerVeggieRepository = remember { HttpBuyerVeggieRepository(buyerNetworkClient) }
+        val diningHallNetworkClient = remember { DiningHallNetworkClient() }
         val defaultSettings = remember { SystemSettings() }
 
         // Session restoration on startup (Admin or Customer); redirect to native login page if unauthenticated
@@ -97,6 +101,10 @@ fun main() {
                 }
                 "BUYER" -> {
                     currentScreen = WebPortalScreen.BUYER_PORTAL
+                    isCheckingSession = false
+                }
+                "DINING_HALL" -> {
+                    currentScreen = WebPortalScreen.DINING_HALL_PORTAL
                     isCheckingSession = false
                 }
                 else -> jsRedirectToLogin(false)
@@ -318,6 +326,56 @@ fun main() {
                             )
                         }
 
+                        WebPortalScreen.DINING_HALL_PORTAL -> {
+                            val diningHallViewModel = remember {
+                                DiningHallViewModel(
+                                    onFetchState = { diningHallNetworkClient.fetchState() },
+                                    onAddOrUpdateShoppingItem = { diningHallNetworkClient.addOrUpdateShoppingItem(it) },
+                                    onUpdateShoppingItem = { diningHallNetworkClient.updateShoppingItem(it) },
+                                    onReorderShoppingItems = { diningHallNetworkClient.reorderShoppingItems(it) },
+                                    onDeleteShoppingItem = { diningHallNetworkClient.deleteShoppingItem(it) },
+                                    onClearShoppingList = { diningHallNetworkClient.clearShoppingList() },
+                                    onAddOrUpdateMasterItem = { diningHallNetworkClient.addOrUpdateMasterItem(it) },
+                                    onUpdateMasterItem = { diningHallNetworkClient.updateMasterItem(it) },
+                                    onReorderMasterItems = { diningHallNetworkClient.reorderMasterItems(it) },
+                                    onDeleteMasterItem = { diningHallNetworkClient.deleteMasterItem(it) },
+                                    onAddFromMaster = { diningHallNetworkClient.addFromMaster(it) },
+                                    onImportMasterCsv = { diningHallNetworkClient.importMasterCsv(it) }
+                                )
+                            }
+                            LaunchedEffect(diningHallNetworkClient) {
+                                launch {
+                                    diningHallNetworkClient.onUnauthorized.collect {
+                                        setBrowserBeforeUnloadWarning(false)
+                                        jsRedirectToLogin(false)
+                                    }
+                                }
+                                launch {
+                                    KioskConnectionMonitor.onReconnected.collect {
+                                        diningHallViewModel.refresh()
+                                    }
+                                }
+                            }
+                            DisposableEffect(diningHallNetworkClient) {
+                                onDispose {
+                                    diningHallViewModel.viewModelScope.cancel()
+                                }
+                            }
+                            DiningHallPortalScreen(
+                                viewModel = diningHallViewModel,
+                                onPickCsvFile = { onLoaded ->
+                                    jsPickCsvText(onLoaded)
+                                },
+                                onLogout = {
+                                    scope.launch {
+                                        diningHallNetworkClient.logout()
+                                        setBrowserBeforeUnloadWarning(false)
+                                        jsRedirectToLogin(false)
+                                    }
+                                }
+                            )
+                        }
+
                         WebPortalScreen.ADMIN_PANEL -> {
                             val notesViewModel = remember { AdminNotesViewModel(adminNoteRepository) }
                             val productsViewModel = remember { AdminProductsViewModel(productRepository, settingsRepository) }
@@ -432,13 +490,14 @@ fun main() {
                                 veggieViewModel = veggieViewModel,
                                 settingsViewModel = null,
                                 defaultSaveDirectory = "Downloads",
-                                onExportShoppingListPdf = { language ->
-                                    val url = adminNetworkClient.resolveUrl("/api/admin/shopping-list/pdf?lang=${language.name}")
+                                onExportShoppingListPdf = { language, filterSource ->
+                                    val sourceQuery = if (filterSource != null) "&source=${filterSource.name}" else ""
+                                    val url = adminNetworkClient.resolveUrl("/api/admin/shopping-list/pdf?lang=${language.name}$sourceQuery")
                                     val fallbackName = PdfFilenames.shoppingListFilename(dateStamp = null, language = language)
                                     jsDownloadFile(
                                         url = url,
                                         fallbackFilename = fallbackName,
-                                        onSuccess = { shoppingListViewModel.markExportedLocally() },
+                                        onSuccess = { shoppingListViewModel.markExportedLocally(filterSource) },
                                         onError = { err ->
                                             if (err.contains("401")) adminNetworkClient.notifyUnauthorized()
                                             else shoppingListViewModel.reportError(err)
@@ -835,3 +894,24 @@ private fun clearBuyerVeggieDraft(roundId: String) {
         jsRemoveLocalItem(buyerVeggieDraftKey(roundId))
     } catch (_: Exception) {}
 }
+
+@JsFun("""
+(onLoaded) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,text/csv,text/plain';
+    input.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result === 'string' && reader.result.length > 0) {
+                onLoaded(reader.result);
+            }
+        };
+        reader.readAsText(file);
+    };
+    input.click();
+}
+""")
+private external fun jsPickCsvText(onLoaded: (String) -> Unit)

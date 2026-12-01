@@ -33,10 +33,15 @@ data class SystemSettings(
     val defaultVeggieBuyerFeeCents: Long = 0L,
     val defaultVeggieTransportFeeCents: Long = 0L,
     val buyerPasswordHash: String = "",
-    val buyerLoginName: String = DEFAULT_BUYER_LOGIN_NAME
+    val buyerLoginName: String = DEFAULT_BUYER_LOGIN_NAME,
+    val diningHallPasswordHash: String = "",
+    val diningHallLoginName: String = DEFAULT_DINING_HALL_LOGIN_NAME
 ) {
     val effectiveBuyerLoginName: String
         get() = buyerLoginName.trim().ifBlank { DEFAULT_BUYER_LOGIN_NAME }
+
+    val effectiveDiningHallLoginName: String
+        get() = diningHallLoginName.trim().ifBlank { DEFAULT_DINING_HALL_LOGIN_NAME }
 
     fun exchangeRateFor(currency: SecondaryCurrency): Double {
         return when (currency) {
@@ -49,5 +54,7 @@ data class SystemSettings(
     companion object {
         const val DEFAULT_BUYER_LOGIN_NAME = "Buyer"
         const val MAX_BUYER_LOGIN_NAME_LENGTH = 50
+        const val DEFAULT_DINING_HALL_LOGIN_NAME = "DiningHall"
+        const val MAX_DINING_HALL_LOGIN_NAME_LENGTH = 50
     }
 }

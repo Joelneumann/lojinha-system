@@ -48,7 +48,9 @@ import androidx.compose.ui.zIndex
 import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
+import de.joelneumann.lojinha.domain.service.ShoppingListPriceEstimator
 import de.joelneumann.lojinha.ui.components.admin.AdminCountPill
 import de.joelneumann.lojinha.ui.components.admin.shoppinglist.ShoppingListExportApprovalDialog
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
@@ -62,6 +64,7 @@ import de.joelneumann.lojinha.ui.utils.pageDown
 import de.joelneumann.lojinha.ui.utils.pageUp
 import de.joelneumann.lojinha.ui.utils.safeRequestFocus
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
+import de.joelneumann.lojinha.ui.viewmodel.admin.ShoppingListSourceFilter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -69,7 +72,7 @@ import kotlinx.coroutines.yield
 @Composable
 fun AdminShoppingListTabScreen(
     viewModel: AdminShoppingListViewModel,
-    onExportPdf: ((Language) -> Unit)? = null,
+    onExportPdf: ((Language, ShoppingListSource?) -> Unit)? = null,
     onOpenExportedPdf: ((String) -> Unit)? = null,
     onRevealExportedFolder: ((String) -> Unit)? = null,
     onRegisterPageScroller: (((Boolean) -> Boolean) -> Unit)? = null,
@@ -79,7 +82,18 @@ fun AdminShoppingListTabScreen(
     val products by viewModel.products.collectAsState()
     val productsById by viewModel.productsById.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val sourceFilter by viewModel.sourceFilter.collectAsState()
     val pendingModal by viewModel.pendingModalRequest.collectAsState()
+
+    val filteredItems = remember(items, sourceFilter) {
+        val targetSource = sourceFilter.toSourceOrNull()
+        if (targetSource == null) items else items.filter { it.source == targetSource }
+    }
+    val lojinhaCount = remember(items) { items.count { it.source == ShoppingListSource.LOJINHA } }
+    val diningHallCount = remember(items) { items.count { it.source == ShoppingListSource.DINING_HALL } }
+    val estimatedTotalCents = remember(filteredItems, productsById) {
+        ShoppingListPriceEstimator.estimateTotalCents(filteredItems, productsById)
+    }
     val showExportApprovalDialog by viewModel.showExportApprovalDialog.collectAsState()
     val exportResultPath by viewModel.exportResultPath.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
@@ -324,6 +338,55 @@ fun AdminShoppingListTabScreen(
                         },
                         modifier = Modifier.fillMaxHeight()
                     )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val filterOptions = listOf(
+                        Triple(ShoppingListSourceFilter.ALL, "${strings.shoppingListFilterAll} (${items.size})", PrimaryNavy),
+                        Triple(ShoppingListSourceFilter.LOJINHA, "${strings.shoppingListFilterLojinha} ($lojinhaCount)", AccentNavy),
+                        Triple(ShoppingListSourceFilter.DINING_HALL, "${strings.shoppingListFilterDiningHall} ($diningHallCount)", ColorSuccessEmerald)
+                    )
+                    filterOptions.forEach { (option, label, activeColor) ->
+                        val selected = sourceFilter == option
+                        Surface(
+                            color = if (selected) activeColor else SurfaceWhite,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) activeColor else DividerBorder),
+                            modifier = Modifier.clickable { viewModel.setSourceFilter(option) }
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) SurfaceWhite else PrimaryNavy,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                if (estimatedTotalCents > 0L) {
+                    Surface(
+                        color = SurfaceContainerLight,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DividerBorder)
+                    ) {
+                        Text(
+                            text = "${strings.shoppingListEstimatedTotalLabel}: ${Formatting.formatBrl(estimatedTotalCents)}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryNavy,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
 
@@ -605,7 +668,7 @@ fun AdminShoppingListTabScreen(
                     }
 
                     itemsIndexed(
-                        items = items,
+                        items = filteredItems,
                         key = { _, item -> item.id }
                     ) { index, item ->
                         val isDragging = draggedItemId == item.id
@@ -706,10 +769,11 @@ fun AdminShoppingListTabScreen(
         ShoppingListExportApprovalDialog(
             items = items,
             productsById = productsById,
+            activeSourceFilter = sourceFilter.toSourceOrNull(),
             onDismiss = { viewModel.dismissExportApprovalDialog() },
-            onConfirmExport = {
+            onConfirmExport = { selectedScope ->
                 viewModel.dismissExportApprovalDialog()
-                onExportPdf?.invoke(LanguageManager.currentLanguage)
+                onExportPdf?.invoke(LanguageManager.currentLanguage, selectedScope)
             }
         )
     }
@@ -1063,6 +1127,69 @@ private fun ShoppingListRowCard(
         }
     }
 
+    val sourceBadge: @Composable () -> Unit = {
+        val isDiningHall = item.source == ShoppingListSource.DINING_HALL
+        val badgeColor = if (isDiningHall) ColorSuccessEmerald else AccentNavy
+        val badgeText = if (isDiningHall) strings.diningHallSourceBadge else strings.lojinhaSourceBadge
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = badgeColor.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            val cat = item.category?.trim()?.takeIf { it.isNotBlank() }
+            if (cat != null) {
+                Surface(
+                    color = SurfaceContainerLight,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, DividerBorder)
+                ) {
+                    Text(
+                        text = cat,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextSecondarySubtle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    val estimatedPriceCents = remember(item, linkedProduct) {
+        ShoppingListPriceEstimator.estimateItemPriceCents(item, linkedProduct)
+    }
+    val estPriceBox: @Composable (Modifier) -> Unit = { mod ->
+        Box(modifier = mod, contentAlignment = Alignment.CenterEnd) {
+            val text = if (estimatedPriceCents != null && estimatedPriceCents > 0L) {
+                Formatting.formatBrl(estimatedPriceCents)
+            } else {
+                "-"
+            }
+            Text(
+                text = text,
+                fontSize = 12.sp,
+                fontWeight = if (estimatedPriceCents != null && estimatedPriceCents > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (estimatedPriceCents != null && estimatedPriceCents > 0L) PrimaryNavy else TextSecondaryMuted,
+                maxLines = 1
+            )
+        }
+    }
+
     val statusPill: @Composable () -> Unit = {
         Surface(
             color = statusColor.copy(alpha = 0.14f),
@@ -1160,7 +1287,13 @@ private fun ShoppingListRowCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     dragHandle()
-                    nameBox(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        nameBox(Modifier.fillMaxWidth())
+                        sourceBadge()
+                    }
                     deleteBtn()
                 }
                 Row(
@@ -1170,6 +1303,7 @@ private fun ShoppingListRowCard(
                 ) {
                     stockBox(Modifier.wrapContentWidth())
                     qtyBox(Modifier.weight(1f))
+                    estPriceBox(Modifier.wrapContentWidth())
                     statusPill()
                     confirmSlot()
                 }
@@ -1184,8 +1318,10 @@ private fun ShoppingListRowCard(
             ) {
                 dragHandle()
                 nameBox(Modifier.weight(1f))
-                stockBox(Modifier.width(105.dp))
-                qtyBox(Modifier.width(170.dp))
+                sourceBadge()
+                stockBox(Modifier.width(95.dp))
+                qtyBox(Modifier.width(155.dp))
+                estPriceBox(Modifier.width(78.dp))
                 statusPill()
                 confirmSlot()
                 deleteBtn()

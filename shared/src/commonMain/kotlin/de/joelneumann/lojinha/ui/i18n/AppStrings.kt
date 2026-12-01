@@ -1058,6 +1058,45 @@ interface AppStrings {
     val scaleInputOffLabel: String
     val scaleReadyCellLabel: String
     val scaleNonWeightCellHint: String
+
+    // Dining Hall Login Settings & Portal
+    val diningHallPasswordTitle: String
+    fun diningHallPasswordSubtitle(diningHallLoginName: String): String
+    val diningHallLoginNameLabel: String
+    val diningHallLoginNamePlaceholder: String
+    val diningHallLoginNameEmptyError: String
+    val diningHallLoginNameTooLongError: String
+    val diningHallLoginNameReservedAdminError: String
+    fun diningHallLoginNameDuplicateUserError(userName: String): String
+    val diningHallLoginNameConflictBuyerError: String
+    val diningHallPasswordPlaceholder: String
+    val diningHallPasswordConfiguredBadge: String
+    val diningHallPasswordNotConfiguredBadge: String
+    val clearDiningHallPasswordBtn: String
+    val diningHallPortalTitle: String
+    val diningHallTabShoppingList: String
+    val diningHallTabMasterList: String
+    val diningHallSourceBadge: String
+    val lojinhaSourceBadge: String
+    val shoppingListFilterAll: String
+    val shoppingListFilterLojinha: String
+    val shoppingListFilterDiningHall: String
+    val shoppingListEstimatedTotalLabel: String
+    val shoppingListEstimatedPricePlaceholder: String
+    val shoppingListCategoryPlaceholder: String
+    val shoppingListUncategorizedLabel: String
+    val shoppingListExportScopeTitle: String
+    fun shoppingListExportFilteredOnlyOption(sourceLabel: String, count: Int): String
+    fun shoppingListExportAllOption(count: Int): String
+    val diningHallMasterSelectAll: String
+    val diningHallMasterDeselectAll: String
+    fun diningHallMasterAddSelectedBtn(count: Int): String
+    val diningHallMasterAddSingleBtn: String
+    val diningHallMasterDefaultQtyPlaceholder: String
+    val diningHallMasterImportCsvBtn: String
+    fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int): String
+    val diningHallMasterEmptyTitle: String
+    val diningHallMasterEmptyHint: String
 }
 
 

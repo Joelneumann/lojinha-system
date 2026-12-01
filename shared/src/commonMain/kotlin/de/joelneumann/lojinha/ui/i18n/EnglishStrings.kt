@@ -1099,6 +1099,51 @@ object EnglishStrings : AppStrings {
     override val scaleInputOffLabel = "Input OFF (Manual)"
     override val scaleReadyCellLabel = "Ready for cell"
     override val scaleNonWeightCellHint = "Non-weight cell"
+
+    // Dining Hall Login Settings & Portal
+    override val diningHallPasswordTitle = "Dining Hall Portal Login"
+    override fun diningHallPasswordSubtitle(diningHallLoginName: String) =
+        "Grants web access to the Dining Hall Shopping List & Master List using username \"$diningHallLoginName\"."
+    override val diningHallLoginNameLabel = "Dining Hall Login Name"
+    override val diningHallLoginNamePlaceholder = "DiningHall"
+    override val diningHallLoginNameEmptyError = "Dining Hall login name cannot be empty"
+    override val diningHallLoginNameTooLongError = "Dining Hall login name cannot exceed 50 characters"
+    override val diningHallLoginNameReservedAdminError = "Dining Hall login name cannot be \"Admin\""
+    override fun diningHallLoginNameDuplicateUserError(userName: String) =
+        "Dining Hall login name conflicts with user \"$userName\""
+    override val diningHallLoginNameConflictBuyerError =
+        "Dining Hall login name cannot match the Veggie Buyer login name"
+    override val diningHallPasswordPlaceholder = "New Dining Hall password"
+    override val diningHallPasswordConfiguredBadge = "Configured"
+    override val diningHallPasswordNotConfiguredBadge = "Not configured"
+    override val clearDiningHallPasswordBtn = "Clear Password"
+    override val diningHallPortalTitle = "Dining Hall — Shopping List"
+    override val diningHallTabShoppingList = "Shopping List"
+    override val diningHallTabMasterList = "Master List"
+    override val diningHallSourceBadge = "Dining Hall"
+    override val lojinhaSourceBadge = "Lojinha"
+    override val shoppingListFilterAll = "All"
+    override val shoppingListFilterLojinha = "Lojinha"
+    override val shoppingListFilterDiningHall = "Dining Hall"
+    override val shoppingListEstimatedTotalLabel = "Est. Total"
+    override val shoppingListEstimatedPricePlaceholder = "Est. R$"
+    override val shoppingListCategoryPlaceholder = "Category (optional)"
+    override val shoppingListUncategorizedLabel = "Uncategorized"
+    override val shoppingListExportScopeTitle = "Export Scope"
+    override fun shoppingListExportFilteredOnlyOption(sourceLabel: String, count: Int) =
+        "Only $sourceLabel ($count items)"
+    override fun shoppingListExportAllOption(count: Int) =
+        "All items ($count items)"
+    override val diningHallMasterSelectAll = "Select All"
+    override val diningHallMasterDeselectAll = "Deselect All"
+    override fun diningHallMasterAddSelectedBtn(count: Int) = "Add Selected ($count) to List"
+    override val diningHallMasterAddSingleBtn = "+ Add"
+    override val diningHallMasterDefaultQtyPlaceholder = "Default Qty"
+    override val diningHallMasterImportCsvBtn = "Import CSV"
+    override fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int) =
+        "Imported $imported items ($skipped skipped)"
+    override val diningHallMasterEmptyTitle = "Master List is empty"
+    override val diningHallMasterEmptyHint = "Add recurring Lojinha products or custom items above, or import a CSV."
 }
 
 

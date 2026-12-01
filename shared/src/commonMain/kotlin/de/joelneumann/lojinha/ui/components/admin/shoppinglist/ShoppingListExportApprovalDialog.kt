@@ -1,6 +1,7 @@
 package de.joelneumann.lojinha.ui.components.admin.shoppinglist
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,7 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.theme.*
@@ -29,11 +31,16 @@ import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
 fun ShoppingListExportApprovalDialog(
     items: List<ShoppingListItem>,
     productsById: Map<String, Product> = emptyMap(),
+    activeSourceFilter: ShoppingListSource? = null,
     onDismiss: () -> Unit,
-    onConfirmExport: () -> Unit
+    onConfirmExport: (ShoppingListSource?) -> Unit
 ) {
     val strings = I18n.current
-    val unreviewedItems = items.filter { it.isPendingReview }
+    var selectedScope by remember(activeSourceFilter) { mutableStateOf(activeSourceFilter) }
+    val scopedItems = remember(items, selectedScope) {
+        if (selectedScope == null) items else items.filter { it.source == selectedScope }
+    }
+    val unreviewedItems = scopedItems.filter { it.isPendingReview }
     val hasWarnings = unreviewedItems.isNotEmpty()
 
     AlertDialog(
@@ -43,7 +50,7 @@ fun ShoppingListExportApprovalDialog(
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
         modifier = Modifier.confirmationDialogKeys(
             onCancel = onDismiss,
-            onConfirm = onConfirmExport
+            onConfirm = { onConfirmExport(selectedScope) }
         ),
         title = {
             Row(
@@ -70,10 +77,71 @@ fun ShoppingListExportApprovalDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = strings.shoppingListExportSummary(items.size),
+                    text = strings.shoppingListExportSummary(scopedItems.size),
                     fontSize = 14.sp,
                     color = TextSecondarySubtle
                 )
+
+                if (activeSourceFilter != null) {
+                    val filterLabel = if (activeSourceFilter == ShoppingListSource.DINING_HALL) {
+                        strings.diningHallSourceBadge
+                    } else {
+                        strings.lojinhaSourceBadge
+                    }
+                    val filteredCount = items.count { it.source == activeSourceFilter }
+                    Surface(
+                        color = SurfaceContainerLight,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DividerBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = strings.shoppingListExportScopeTitle,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryNavy
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedScope = activeSourceFilter }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedScope == activeSourceFilter,
+                                    onClick = { selectedScope = activeSourceFilter }
+                                )
+                                Text(
+                                    text = strings.shoppingListExportFilteredOnlyOption(filterLabel, filteredCount),
+                                    fontSize = 13.sp,
+                                    color = PrimaryNavy
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedScope = null }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedScope == null,
+                                    onClick = { selectedScope = null }
+                                )
+                                Text(
+                                    text = strings.shoppingListExportAllOption(items.size),
+                                    fontSize = 13.sp,
+                                    color = PrimaryNavy
+                                )
+                            }
+                        }
+                    }
+                }
 
                 if (hasWarnings) {
                     Surface(
@@ -150,7 +218,7 @@ fun ShoppingListExportApprovalDialog(
         },
         confirmButton = {
             Button(
-                onClick = onConfirmExport,
+                onClick = { onConfirmExport(selectedScope) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (hasWarnings) ColorWarningAmber else AccentNavy
                 ),

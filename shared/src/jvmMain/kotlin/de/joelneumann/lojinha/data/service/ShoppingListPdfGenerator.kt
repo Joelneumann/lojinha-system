@@ -5,7 +5,9 @@ import com.lowagie.text.pdf.*
 import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
+import de.joelneumann.lojinha.domain.service.ShoppingListPriceEstimator
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.utils.Formatting
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
@@ -41,10 +43,14 @@ object ShoppingListPdfGenerator {
     private data class ShoppingListPdfLabels(
         val title: String,
         val itemsCountLabel: (Int) -> String,
+        val sourceLojinha: String,
+        val sourceDiningHall: String,
         val colCheck: String,
         val colStock: String,
         val colQuantity: String,
+        val colEstPrice: String,
         val colName: String,
+        val estTotalLabel: String,
         val emptyMessage: String,
         val pagePrefix: String
     )
@@ -53,30 +59,42 @@ object ShoppingListPdfGenerator {
         Language.DE -> ShoppingListPdfLabels(
             title = "Lojinha — Einkaufsliste",
             itemsCountLabel = { count -> if (count == 1) "1 Eintrag" else "$count Einträge" },
+            sourceLojinha = "Lojinha",
+            sourceDiningHall = "Speisesaal",
             colCheck = "",
             colStock = "Akt. Bestand",
             colQuantity = "Menge",
+            colEstPrice = "Gesch. Preis",
             colName = "Artikel / Produkt",
+            estTotalLabel = "Geschätzte Gesamtsumme",
             emptyMessage = "Keine Einträge in der Einkaufsliste vorhanden.",
             pagePrefix = "Seite"
         )
         Language.EN -> ShoppingListPdfLabels(
             title = "Lojinha — Shopping List",
             itemsCountLabel = { count -> if (count == 1) "1 item" else "$count items" },
+            sourceLojinha = "Lojinha",
+            sourceDiningHall = "Dining Hall",
             colCheck = "",
             colStock = "Current Stock",
             colQuantity = "Quantity",
+            colEstPrice = "Est. Price",
             colName = "Item / Product",
+            estTotalLabel = "Estimated Total",
             emptyMessage = "No items on the shopping list.",
             pagePrefix = "Page"
         )
         Language.BR -> ShoppingListPdfLabels(
             title = "Lojinha — Lista de Compras",
             itemsCountLabel = { count -> if (count == 1) "1 item" else "$count itens" },
+            sourceLojinha = "Lojinha",
+            sourceDiningHall = "Refeitório",
             colCheck = "",
             colStock = "Estoque Atual",
             colQuantity = "Quantidade",
+            colEstPrice = "Preço Est.",
             colName = "Produto / Item",
+            estTotalLabel = "Total Estimado",
             emptyMessage = "Nenhum item na lista de compras.",
             pagePrefix = "Pág."
         )
@@ -85,10 +103,11 @@ object ShoppingListPdfGenerator {
     fun generateBytes(
         items: List<ShoppingListItem>,
         language: Language = Language.DE,
-        products: List<Product> = emptyList()
+        products: List<Product> = emptyList(),
+        filterSource: ShoppingListSource? = null
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        writePdf(out, items, language, products)
+        writePdf(out, items, language, products, filterSource)
         val bytes = out.toByteArray()
         AppLogger.info(TAG, "Generated Shopping List PDF bytes (${bytes.size} bytes, ${items.size} items, lang=$language)")
         return bytes
@@ -98,11 +117,12 @@ object ShoppingListPdfGenerator {
         outputFile: File,
         items: List<ShoppingListItem>,
         language: Language = Language.DE,
-        products: List<Product> = emptyList()
+        products: List<Product> = emptyList(),
+        filterSource: ShoppingListSource? = null
     ): File {
         outputFile.parentFile?.mkdirs()
         FileOutputStream(outputFile).use { fos ->
-            writePdf(fos, items, language, products)
+            writePdf(fos, items, language, products, filterSource)
         }
         AppLogger.info(TAG, "Generated Shopping List PDF at: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
         return outputFile
@@ -112,7 +132,8 @@ object ShoppingListPdfGenerator {
         outputStream: java.io.OutputStream,
         items: List<ShoppingListItem>,
         language: Language,
-        products: List<Product>
+        products: List<Product>,
+        filterSource: ShoppingListSource? = null
     ) {
         val labels = labelsFor(language)
         val strings = I18n.get(language)
@@ -125,15 +146,20 @@ object ShoppingListPdfGenerator {
         writer.pageEvent = ShoppingListFooterPageEvent(labels)
         document.open()
 
+        val filterLabel = when (filterSource) {
+            ShoppingListSource.LOJINHA -> " (${labels.sourceLojinha})"
+            ShoppingListSource.DINING_HALL -> " (${labels.sourceDiningHall})"
+            null -> ""
+        }
         addDocumentHeader(
             document = document,
-            title = labels.title,
+            title = labels.title + filterLabel,
             dateBadge = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date()),
             subtitle = labels.itemsCountLabel(sortedItems.size),
             language = language
         )
 
-        val table = PdfPTable(floatArrayOf(56f, 18f, 18f, 8f)).apply {
+        val table = PdfPTable(floatArrayOf(46f, 15f, 15f, 16f, 8f)).apply {
             widthPercentage = 100f
             headerRows = 1
         }
@@ -157,11 +183,12 @@ object ShoppingListPdfGenerator {
         addTh(labels.colName, Element.ALIGN_LEFT)
         addTh(labels.colStock, Element.ALIGN_CENTER)
         addTh(labels.colQuantity, Element.ALIGN_CENTER)
+        addTh(labels.colEstPrice, Element.ALIGN_RIGHT)
         addTh(labels.colCheck, Element.ALIGN_CENTER)
 
         if (sortedItems.isEmpty()) {
             val emptyCell = PdfPCell(Phrase(labels.emptyMessage, FONT_MUTED)).apply {
-                colspan = 4
+                colspan = 5
                 setPadding(16f)
                 horizontalAlignment = Element.ALIGN_CENTER
                 border = Rectangle.BOX
@@ -175,8 +202,17 @@ object ShoppingListPdfGenerator {
                 val rowBg = if (idx % 2 == 0) Color.WHITE else COLOR_BG_ZEBRA
                 val linkedProduct = item.productId?.let { productsById[it] }
 
-                // Col 1: Product / Item Name
-                val nameCell = PdfPCell(Phrase(item.name, FONT_BODY)).apply {
+                // Col 1: Product / Item Name + Source / Category tag
+                val sourceLabel = if (item.source == ShoppingListSource.DINING_HALL) labels.sourceDiningHall else labels.sourceLojinha
+                val metaParts = buildList {
+                    add(sourceLabel)
+                    item.category?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }.joinToString(" · ")
+                val namePhrase = Phrase().apply {
+                    add(Chunk(item.name, FONT_BODY))
+                    add(Chunk("  [$metaParts]", FONT_MUTED))
+                }
+                val nameCell = PdfPCell(namePhrase).apply {
                     backgroundColor = rowBg
                     border = Rectangle.BOX
                     borderColor = COLOR_BORDER
@@ -238,7 +274,25 @@ object ShoppingListPdfGenerator {
                 }
                 table.addCell(qtyCell)
 
-                // Col 4: Crisp vector checkbox square
+                // Col 4: Estimated Price
+                val estCents = ShoppingListPriceEstimator.estimateItemPriceCents(item, linkedProduct)
+                val estText = if (estCents != null && estCents > 0L) Formatting.formatBrl(estCents) else "-"
+                val priceCell = PdfPCell(Phrase(estText, FONT_MUTED)).apply {
+                    backgroundColor = rowBg
+                    border = Rectangle.BOX
+                    borderColor = COLOR_BORDER
+                    borderWidth = 0.75f
+                    minimumHeight = 18f
+                    setPaddingLeft(5f)
+                    setPaddingRight(5f)
+                    setPaddingTop(3f)
+                    setPaddingBottom(3f)
+                    horizontalAlignment = Element.ALIGN_RIGHT
+                    verticalAlignment = Element.ALIGN_MIDDLE
+                }
+                table.addCell(priceCell)
+
+                // Col 5: Crisp vector checkbox square
                 val checkCell = PdfPCell(Phrase("")).apply {
                     backgroundColor = rowBg
                     border = Rectangle.BOX
@@ -253,6 +307,16 @@ object ShoppingListPdfGenerator {
         }
 
         document.add(table)
+
+        val estimatedTotalCents = ShoppingListPriceEstimator.estimateTotalCents(sortedItems, productsById)
+        if (estimatedTotalCents > 0L) {
+            val totalParagraph = Paragraph("${labels.estTotalLabel}: ${Formatting.formatBrl(estimatedTotalCents)}", FONT_BODY_BOLD).apply {
+                alignment = Element.ALIGN_RIGHT
+                spacingBefore = 8f
+            }
+            document.add(totalParagraph)
+        }
+
         document.close()
     }
 

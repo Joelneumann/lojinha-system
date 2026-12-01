@@ -662,6 +662,8 @@ class BackupRestoreService(
                     append(if (settingsColumns.contains("defaultveggietransportfeecents")) ", defaultVeggieTransportFeeCents" else ", 0")
                     append(if (settingsColumns.contains("buyerpasswordhash")) ", buyerPasswordHash" else ", ''")
                     append(if (settingsColumns.contains("buyerloginname")) ", buyerLoginName" else ", 'Buyer'")
+                    append(if (settingsColumns.contains("dininghallpasswordhash")) ", diningHallPasswordHash" else ", ''")
+                    append(if (settingsColumns.contains("dininghallloginname")) ", diningHallLoginName" else ", 'DiningHall'")
                     append(" FROM settings LIMIT 1")
                 }
 
@@ -702,7 +704,9 @@ class BackupRestoreService(
                             defaultVeggieBuyerFeeCents = if (stmt.isNull(27)) 0L else stmt.getLong(27),
                             defaultVeggieTransportFeeCents = if (stmt.isNull(28)) 0L else stmt.getLong(28),
                             buyerPasswordHash = if (stmt.isNull(29)) "" else stmt.getText(29),
-                            buyerLoginName = if (stmt.isNull(30)) SystemSettings.DEFAULT_BUYER_LOGIN_NAME else stmt.getText(30).trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME }
+                            buyerLoginName = if (stmt.isNull(30)) SystemSettings.DEFAULT_BUYER_LOGIN_NAME else stmt.getText(30).trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME },
+                            diningHallPasswordHash = if (stmt.isNull(31)) "" else stmt.getText(31),
+                            diningHallLoginName = if (stmt.isNull(32)) SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME else stmt.getText(32).trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
                         )
                     }
                 } finally {
@@ -1132,11 +1136,23 @@ class BackupRestoreService(
                         } else {
                             backupSettings.buyerLoginName.trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME }
                         }
+                        val finalDiningHallPassword = if (preserveCurrentAdminPassword && currentSettings != null) {
+                            currentSettings.diningHallPasswordHash
+                        } else {
+                            backupSettings.diningHallPasswordHash
+                        }
+                        val finalDiningHallLoginName = if (preserveCurrentAdminPassword && currentSettings != null) {
+                            currentSettings.diningHallLoginName.trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                        } else {
+                            backupSettings.diningHallLoginName.trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                        }
                         val finalSettings = if (preserveExistingRoutines && currentSettings != null) {
                             backupSettings.copy(
                                 adminPasswordHash = finalPassword,
                                 buyerPasswordHash = finalBuyerPassword,
                                 buyerLoginName = finalBuyerLoginName,
+                                diningHallPasswordHash = finalDiningHallPassword,
+                                diningHallLoginName = finalDiningHallLoginName,
                                 backupLocationPath = currentSettings.backupLocationPath,
                                 autoBackupEnabled = currentSettings.autoBackupEnabled,
                                 autoBackupFormat = currentSettings.autoBackupFormat,
@@ -1154,7 +1170,9 @@ class BackupRestoreService(
                             backupSettings.copy(
                                 adminPasswordHash = finalPassword,
                                 buyerPasswordHash = finalBuyerPassword,
-                                buyerLoginName = finalBuyerLoginName
+                                buyerLoginName = finalBuyerLoginName,
+                                diningHallPasswordHash = finalDiningHallPassword,
+                                diningHallLoginName = finalDiningHallLoginName
                             )
                         }
                         db.settingsDao().insertOrUpdateSettings(finalSettings)
@@ -1213,6 +1231,13 @@ class BackupRestoreService(
                                 ?: SystemSettings.DEFAULT_BUYER_LOGIN_NAME
                         } else {
                             SystemSettings.DEFAULT_BUYER_LOGIN_NAME
+                        },
+                        diningHallPasswordHash = if (preserveAdminPassword) existingSettings?.diningHallPasswordHash ?: "" else "",
+                        diningHallLoginName = if (preserveAdminPassword) {
+                            existingSettings?.diningHallLoginName?.trim()?.ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                                ?: SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
+                        } else {
+                            SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
                         },
                         globalMarkupPercent = 0.0,
                         usdExchangeRate = 0.18,

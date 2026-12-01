@@ -52,6 +52,7 @@ class LojinhaAdminServer(
     private val settingsRepository: SettingsRepository,
     private val adminNoteRepository: AdminNoteRepository? = null,
     private val shoppingListRepository: ShoppingListRepository? = null,
+    private val diningHallMasterRepository: DiningHallMasterRepository? = null,
     private val veggieOrderRepository: VeggieOrderRepository? = null,
     private val veggieImageService: VeggieImageService = VeggieImageService(),
     private val database: AppDatabase? = null,
@@ -93,16 +94,24 @@ class LojinhaAdminServer(
         val loginNameNormalized: String
     )
 
+    private data class DiningHallSession(
+        val expiryTimestamp: Long,
+        val credentialHash: String,
+        val loginNameNormalized: String
+    )
+
     // Token Session Management (keyed by SHA-256(token) so raw tokens are never stored in memory or on disk)
     private val activeTokens = ConcurrentHashMap<String, AdminSession>() // tokenHash -> AdminSession
     private val activeCustomerTokens = ConcurrentHashMap<String, CustomerSession>() // tokenHash -> CustomerSession
     private val activeBuyerTokens = ConcurrentHashMap<String, BuyerSession>() // tokenHash -> BuyerSession
+    private val activeDiningHallTokens = ConcurrentHashMap<String, DiningHallSession>() // tokenHash -> DiningHallSession
     private val sessionStoreLock = Any()
     private val sessionJson = Json { ignoreUnknownKeys = true }
     private val failedLoginAttempts = ConcurrentHashMap<String, LoginAttemptState>() // "ip:..." or "account:..." -> LoginAttemptState
     private val ADMIN_COOKIE_NAME = "lojinha_admin_session"
     private val CUSTOMER_COOKIE_NAME = "lojinha_customer_session"
     private val BUYER_COOKIE_NAME = "lojinha_buyer_session"
+    private val DINING_HALL_COOKIE_NAME = "lojinha_dining_hall_session"
     private val SESSION_DURATION_MS = 8 * 60 * 60 * 1000L // 8 hours
     private val PERSISTENT_CUSTOMER_SESSION_DURATION_MS = 90L * 24 * 60 * 60 * 1000L // 90 days
     private val SLIDING_RENEWAL_PERSIST_INTERVAL_MS = 60 * 60 * 1000L // 1 hour
@@ -483,6 +492,41 @@ class LojinhaAdminServer(
                         return@post
                     }
 
+                    val normalizedDiningHallLoginName = settings.effectiveDiningHallLoginName.normalizeUserName()
+                    if (normalizedIdentifier == normalizedDiningHallLoginName) {
+                        val hasDiningHallHash = settings.diningHallPasswordHash.isNotBlank()
+                        val matchedHash = when {
+                            cleanPassword.isBlank() -> null
+                            hasDiningHallHash && de.joelneumann.lojinha.security.PasswordHasher.verify(cleanPassword, settings.diningHallPasswordHash) ->
+                                settings.diningHallPasswordHash
+                            hasCustomAdminHash && de.joelneumann.lojinha.security.PasswordHasher.verify(cleanPassword, settings.adminPasswordHash) ->
+                                settings.adminPasswordHash
+                            else -> null
+                        }
+                        val matches = matchedHash != null
+                        AppLogger.info("LojinhaAdminServer", "Dining Hall Login Attempt from $clientIp: success=$matches")
+                        if (matches) {
+                            failedLoginAttempts.remove(ipKey)
+                            accountKey?.let { failedLoginAttempts.remove(it) }
+                            call.clearOtherRoleSessions(keepCookieName = DINING_HALL_COOKIE_NAME)
+                            activeDiningHallTokens.entries.removeIf { now >= it.value.expiryTimestamp }
+                            val token = UUID.randomUUID().toString()
+                            activeDiningHallTokens[hashToken(token)] = DiningHallSession(
+                                expiryTimestamp = now + SESSION_DURATION_MS,
+                                credentialHash = matchedHash!!,
+                                loginNameNormalized = normalizedDiningHallLoginName
+                            )
+                            val cookieMaxAgeSec = if (req.keepLoggedIn) (SESSION_DURATION_MS / 1000L).toInt() else null
+                            call.setSessionCookie(DINING_HALL_COOKIE_NAME, token, cookieMaxAgeSec)
+                            call.respond(HttpStatusCode.OK, UnifiedLoginResponse(success = true, role = "DINING_HALL", message = "Authenticated"))
+                        } else {
+                            recordFailedLogin(ipKey, now)
+                            accountKey?.let { recordFailedLogin(it, now) }
+                            call.respond(HttpStatusCode.Unauthorized, UnifiedLoginResponse(success = false, message = "Invalid credentials"))
+                        }
+                        return@post
+                    }
+
                     val matchingUsers = if (normalizedIdentifier.isBlank()) {
                         emptyList()
                     } else {
@@ -622,9 +666,11 @@ class LojinhaAdminServer(
                             call.respond(HttpStatusCode.BadRequest, "User name cannot be blank")
                             return@post
                         }
-                        val buyerLoginName = settingsRepository.getSettings().effectiveBuyerLoginName
-                        if (trimmedUser.name.isReservedAdminName(buyerLoginName)) {
-                            call.respond(HttpStatusCode.BadRequest, "The names \"Admin\" and \"$buyerLoginName\" are reserved for system login")
+                        val currentSettings = settingsRepository.getSettings()
+                        val buyerLoginName = currentSettings.effectiveBuyerLoginName
+                        val diningHallLoginName = currentSettings.effectiveDiningHallLoginName
+                        if (trimmedUser.name.isReservedAdminName(buyerLoginName, diningHallLoginName)) {
+                            call.respond(HttpStatusCode.BadRequest, "The names \"Admin\", \"$buyerLoginName\", and \"$diningHallLoginName\" are reserved for system login")
                             return@post
                         }
                         if (trimmedNickname != null) {
@@ -632,8 +678,8 @@ class LojinhaAdminServer(
                                 call.respond(HttpStatusCode.BadRequest, "Nickname cannot exceed $MAX_USER_NICKNAME_LENGTH characters")
                                 return@post
                             }
-                            if (trimmedNickname.isReservedAdminName(buyerLoginName)) {
-                                call.respond(HttpStatusCode.BadRequest, "The nicknames \"Admin\" and \"$buyerLoginName\" are reserved for system login")
+                            if (trimmedNickname.isReservedAdminName(buyerLoginName, diningHallLoginName)) {
+                                call.respond(HttpStatusCode.BadRequest, "The nicknames \"Admin\", \"$buyerLoginName\", and \"$diningHallLoginName\" are reserved for system login")
                                 return@post
                             }
                         }
@@ -720,9 +766,11 @@ class LojinhaAdminServer(
                         val allUsers = userRepository.getAllUsers()
                         val target = allUsers.find { it.id == id }
                         if (target != null) {
-                            val buyerLoginName = settingsRepository.getSettings().effectiveBuyerLoginName
-                            if (target.name.isReservedAdminName(buyerLoginName)) {
-                                call.respond(HttpStatusCode.BadRequest, "The names \"Admin\" and \"$buyerLoginName\" are reserved for system login")
+                            val currentSettings = settingsRepository.getSettings()
+                            val buyerLoginName = currentSettings.effectiveBuyerLoginName
+                            val diningHallLoginName = currentSettings.effectiveDiningHallLoginName
+                            if (target.name.isReservedAdminName(buyerLoginName, diningHallLoginName)) {
+                                call.respond(HttpStatusCode.BadRequest, "The names \"Admin\", \"$buyerLoginName\", and \"$diningHallLoginName\" are reserved for system login")
                                 return@post
                             }
                             val normalized = target.name.normalizeUserName()
@@ -738,8 +786,8 @@ class LojinhaAdminServer(
                             }
                             val normalizedNick = target.nickname?.normalizeUserName()
                             if (normalizedNick != null) {
-                                if (target.nickname?.isReservedAdminName(buyerLoginName) == true) {
-                                    call.respond(HttpStatusCode.BadRequest, "The nicknames \"Admin\" and \"$buyerLoginName\" are reserved for system login")
+                                if (target.nickname?.isReservedAdminName(buyerLoginName, diningHallLoginName) == true) {
+                                    call.respond(HttpStatusCode.BadRequest, "The nicknames \"Admin\", \"$buyerLoginName\", and \"$diningHallLoginName\" are reserved for system login")
                                     return@post
                                 }
                                 val duplicateNick = allUsers.firstOrNull {
@@ -1088,7 +1136,16 @@ class LojinhaAdminServer(
                             if (!call.checkAdminAuth(settingsRepository)) return@delete
                             executeRoute(call, "clear items") {
                                 val repo = requireRepo(call) ?: return@executeRoute
-                                repo.clearAllItems()
+                                val sourceParam = call.request.queryParameters["source"]?.trim()
+                                val targetSource = sourceParam?.let {
+                                    runCatching { ShoppingListSource.valueOf(it) }.getOrNull()
+                                        ?: return@executeRoute call.respond(HttpStatusCode.BadRequest, "Invalid source filter")
+                                }
+                                if (targetSource != null) {
+                                    repo.clearItemsBySource(targetSource)
+                                } else {
+                                    repo.clearAllItems()
+                                }
                                 call.respond(HttpStatusCode.OK)
                             }
                         }
@@ -1106,11 +1163,23 @@ class LojinhaAdminServer(
                             if (!call.checkAdminAuth(settingsRepository)) return@get
                             val repo = requireRepo(call) ?: return@get
                             val language = call.parseLanguageParam()
+                            val sourceParam = call.request.queryParameters["source"]?.trim()
+                            val filterSource = sourceParam?.takeIf { it.isNotBlank() }?.let {
+                                runCatching { ShoppingListSource.valueOf(it) }.getOrNull()
+                                    ?: return@get call.respond(HttpStatusCode.BadRequest, "Invalid source filter")
+                            }
                             try {
-                                val items = repo.getAllItems()
+                                val allItems = repo.getAllItems()
+                                val exportItems = if (filterSource != null) {
+                                    allItems.filter { it.source == filterSource }
+                                } else {
+                                    allItems
+                                }
                                 val products = productRepository.getAllProducts()
-                                val pdfBytes = ShoppingListPdfGenerator.generateBytes(items, language, products)
-                                repo.commitExportBaseline()
+                                val pdfBytes = ShoppingListPdfGenerator.generateBytes(exportItems, language, products, filterSource)
+                                if (filterSource == null) {
+                                    repo.commitExportBaseline()
+                                }
                                 val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                                 val filename = PdfFilenames.shoppingListFilename(dateStr, language)
                                 call.respondPdf(pdfBytes, filename)
@@ -1851,6 +1920,218 @@ class LojinhaAdminServer(
                     }
                 }
 
+                // 2d. Protected Dining Hall API Endpoints (Dining Hall Shopping List & Master List Only)
+                route("/api/dining-hall") {
+                    fun resolveDiningHallShoppingRepo(): ShoppingListRepository? =
+                        shoppingListRepository ?: database?.let {
+                            RoomShoppingListRepositoryImpl(it.shoppingListItemDao()) {
+                                DataChangeNotifier.notifyScopedDataChanged(
+                                    DataChangeNotifier.ChangeScope(adminOnly = true, notifyBuyer = false)
+                                )
+                            }
+                        }
+
+                    fun resolveDiningHallMasterRepo(): DiningHallMasterRepository? =
+                        diningHallMasterRepository ?: database?.let {
+                            de.joelneumann.lojinha.data.repository.RoomDiningHallMasterRepositoryImpl(it.diningHallMasterItemDao()) {
+                                DataChangeNotifier.notifyScopedDataChanged(
+                                    DataChangeNotifier.ChangeScope(adminOnly = true, notifyBuyer = false)
+                                )
+                            }
+                        }
+
+                    post("/logout") {
+                        val token = call.request.cookies[DINING_HALL_COOKIE_NAME]
+                        if (!token.isNullOrBlank()) {
+                            activeDiningHallTokens.remove(hashToken(token))
+                        }
+                        call.clearSessionCookie(DINING_HALL_COOKIE_NAME)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    get("/state") {
+                        if (!call.checkDiningHallAuth()) return@get
+                        val shoppingRepo = resolveDiningHallShoppingRepo()
+                        val masterRepo = resolveDiningHallMasterRepo()
+                        val shoppingItems = shoppingRepo?.getAllItems()
+                            ?.filter { it.source == ShoppingListSource.DINING_HALL }
+                            ?: emptyList()
+                        val masterItems = masterRepo?.getAllItems() ?: emptyList()
+                        val products = productRepository.getAllProducts().filter { it.isActive }
+                        call.respond(
+                            DiningHallStateResponse(
+                                shoppingItems = shoppingItems,
+                                masterItems = masterItems,
+                                products = products
+                            )
+                        )
+                    }
+
+                    post("/shopping-list/item") {
+                        if (!call.checkDiningHallAuth()) return@post
+                        val repo = resolveDiningHallShoppingRepo()
+                            ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Shopping list service unavailable")
+                        val item = call.receive<ShoppingListItem>()
+                        if (item.name.isBlank() || item.quantity.isBlank()) {
+                            return@post call.respond(HttpStatusCode.BadRequest, "Name and quantity cannot be blank")
+                        }
+                        repo.addOrUpdateItem(item.copy(source = ShoppingListSource.DINING_HALL))
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    put("/shopping-list/item") {
+                        if (!call.checkDiningHallAuth()) return@put
+                        val repo = resolveDiningHallShoppingRepo()
+                            ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, "Shopping list service unavailable")
+                        val item = call.receive<ShoppingListItem>()
+                        if (item.id.isBlank() || item.name.isBlank() || item.quantity.isBlank()) {
+                            return@put call.respond(HttpStatusCode.BadRequest, "ID, name, and quantity cannot be blank")
+                        }
+                        val existing = repo.getAllItems().find { it.id == item.id }
+                            ?: return@put call.respond(HttpStatusCode.NotFound, "Item not found")
+                        if (existing.source != ShoppingListSource.DINING_HALL) {
+                            return@put call.respond(HttpStatusCode.Forbidden, "Cannot modify non-Dining Hall item")
+                        }
+                        repo.updateItem(item.copy(source = ShoppingListSource.DINING_HALL))
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    put("/shopping-list/reorder") {
+                        if (!call.checkDiningHallAuth()) return@put
+                        val repo = resolveDiningHallShoppingRepo()
+                            ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, "Shopping list service unavailable")
+                        val reorderedDiningHall = call.receive<List<ShoppingListItem>>()
+                        val allItems = repo.getAllItems()
+                        val diningHallIds = allItems.filter { it.source == ShoppingListSource.DINING_HALL }.map { it.id }.toSet()
+                        val validSubset = reorderedDiningHall.filter { it.id in diningHallIds }
+                        // Preserve Lojinha items' positions; place reordered Dining Hall items into Dining Hall slots
+                        val queue = ArrayDeque(validSubset)
+                        val merged = allItems.map { existing ->
+                            if (existing.source == ShoppingListSource.DINING_HALL && queue.isNotEmpty()) {
+                                queue.removeFirst()
+                            } else {
+                                existing
+                            }
+                        }
+                        repo.updateItemsOrder(merged)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    delete("/shopping-list/item/{id}") {
+                        if (!call.checkDiningHallAuth()) return@delete
+                        val repo = resolveDiningHallShoppingRepo()
+                            ?: return@delete call.respond(HttpStatusCode.ServiceUnavailable, "Shopping list service unavailable")
+                        val id = call.parameters["id"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+                        val existing = repo.getAllItems().find { it.id == id }
+                            ?: return@delete call.respond(HttpStatusCode.NotFound, "Item not found")
+                        if (existing.source != ShoppingListSource.DINING_HALL) {
+                            return@delete call.respond(HttpStatusCode.Forbidden, "Cannot delete non-Dining Hall item")
+                        }
+                        repo.deleteItem(id)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    delete("/shopping-list") {
+                        if (!call.checkDiningHallAuth()) return@delete
+                        val repo = resolveDiningHallShoppingRepo()
+                            ?: return@delete call.respond(HttpStatusCode.ServiceUnavailable, "Shopping list service unavailable")
+                        repo.clearItemsBySource(ShoppingListSource.DINING_HALL)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    post("/master-list/item") {
+                        if (!call.checkDiningHallAuth()) return@post
+                        val repo = resolveDiningHallMasterRepo()
+                            ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val item = call.receive<DiningHallMasterItem>()
+                        if (item.name.isBlank()) {
+                            return@post call.respond(HttpStatusCode.BadRequest, "Name cannot be blank")
+                        }
+                        repo.addOrUpdateItem(item.copy(defaultQuantity = item.defaultQuantity.trim().ifBlank { "1" }))
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    put("/master-list/item") {
+                        if (!call.checkDiningHallAuth()) return@put
+                        val repo = resolveDiningHallMasterRepo()
+                            ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val item = call.receive<DiningHallMasterItem>()
+                        if (item.id.isBlank() || item.name.isBlank()) {
+                            return@put call.respond(HttpStatusCode.BadRequest, "ID and name cannot be blank")
+                        }
+                        repo.updateItem(item.copy(defaultQuantity = item.defaultQuantity.trim().ifBlank { "1" }))
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    put("/master-list/reorder") {
+                        if (!call.checkDiningHallAuth()) return@put
+                        val repo = resolveDiningHallMasterRepo()
+                            ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val items = call.receive<List<DiningHallMasterItem>>()
+                        repo.updateItemsOrder(items)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    delete("/master-list/item/{id}") {
+                        if (!call.checkDiningHallAuth()) return@delete
+                        val repo = resolveDiningHallMasterRepo()
+                            ?: return@delete call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val id = call.parameters["id"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+                        repo.deleteItem(id)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    post("/master-list/add-to-shopping-list") {
+                        if (!call.checkDiningHallAuth()) return@post
+                        val shoppingRepo = resolveDiningHallShoppingRepo()
+                            ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Shopping list service unavailable")
+                        val masterRepo = resolveDiningHallMasterRepo()
+                            ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val req = call.receive<DiningHallAddFromMasterRequest>()
+                        val masterById = masterRepo.getAllItems().associateBy { it.id }
+                        for (selection in req.selections) {
+                            val masterItem = masterById[selection.masterItemId] ?: continue
+                            val qty = selection.quantity?.trim()?.ifBlank { null } ?: masterItem.defaultQuantity
+                            shoppingRepo.addOrUpdateItem(
+                                ShoppingListItem(
+                                    id = "",
+                                    productId = masterItem.productId,
+                                    name = masterItem.name,
+                                    quantity = qty.ifBlank { "1" },
+                                    source = ShoppingListSource.DINING_HALL,
+                                    category = masterItem.category,
+                                    estimatedPriceCents = masterItem.estimatedPriceCents
+                                )
+                            )
+                        }
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    post("/master-list/import-csv") {
+                        if (!call.checkDiningHallAuth()) return@post
+                        val masterRepo = resolveDiningHallMasterRepo()
+                            ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val req = call.receive<DiningHallCsvImportRequest>()
+                        val parsed = de.joelneumann.lojinha.domain.service.DiningHallMasterCsvParser.parse(req.csvContent)
+                        val existingNames = masterRepo.getAllItems()
+                            .map { it.name.trim().lowercase() }
+                            .toMutableSet()
+                        var imported = 0
+                        var skipped = 0
+                        for (item in parsed) {
+                            val key = item.name.trim().lowercase()
+                            if (key.isBlank() || key in existingNames) {
+                                skipped++
+                                continue
+                            }
+                            existingNames.add(key)
+                            masterRepo.addOrUpdateItem(item)
+                            imported++
+                        }
+                        call.respond(DiningHallCsvImportResponse(importedCount = imported, skippedCount = skipped))
+                    }
+                }
+
                 // 2c. Protected Buyer API Endpoints (Current-Week Veggie Round Only)
                 route("/api/buyer") {
                     post("/logout") {
@@ -2242,6 +2523,10 @@ class LojinhaAdminServer(
             request.cookies[BUYER_COOKIE_NAME]?.takeIf { it.isNotBlank() }?.let { activeBuyerTokens.remove(hashToken(it)) }
             clearSessionCookie(BUYER_COOKIE_NAME)
         }
+        if (keepCookieName != DINING_HALL_COOKIE_NAME) {
+            request.cookies[DINING_HALL_COOKIE_NAME]?.takeIf { it.isNotBlank() }?.let { activeDiningHallTokens.remove(hashToken(it)) }
+            clearSessionCookie(DINING_HALL_COOKIE_NAME)
+        }
         if (keepCookieName != CUSTOMER_COOKIE_NAME) {
             val custToken = request.cookies[CUSTOMER_COOKIE_NAME]
             if (!custToken.isNullOrBlank() && activeCustomerTokens.remove(hashToken(custToken)) != null) {
@@ -2320,10 +2605,35 @@ class LojinhaAdminServer(
         return stillValid
     }
 
+    private suspend fun ApplicationCall.hasValidDiningHallSession(now: Long = System.currentTimeMillis()): Boolean {
+        val dhToken = request.cookies[DINING_HALL_COOKIE_NAME]
+        if (dhToken.isNullOrBlank()) return false
+        val dhHash = hashToken(dhToken)
+        val session = activeDiningHallTokens[dhHash] ?: return false
+        if (now >= session.expiryTimestamp) {
+            activeDiningHallTokens.remove(dhHash)
+            return false
+        }
+        val settings = settingsRepository.getSettings()
+        val defaultAdminHash = de.joelneumann.lojinha.security.PasswordHasher.hash("admin")
+        val hasCustomAdminHash = settings.adminPasswordHash.isNotBlank() &&
+            !safeEquals(settings.adminPasswordHash.lowercase(), defaultAdminHash)
+        val currentDhLoginNormalized = settings.effectiveDiningHallLoginName.normalizeUserName()
+        val loginNameMatches = safeEquals(session.loginNameNormalized, currentDhLoginNormalized)
+        val passwordMatches = (settings.diningHallPasswordHash.isNotBlank() && safeEquals(session.credentialHash, settings.diningHallPasswordHash)) ||
+            (hasCustomAdminHash && safeEquals(session.credentialHash, settings.adminPasswordHash))
+        val stillValid = loginNameMatches && passwordMatches
+        if (!stillValid) {
+            activeDiningHallTokens.remove(dhHash)
+        }
+        return stillValid
+    }
+
     private suspend fun ApplicationCall.hasValidSessionCookie(): Boolean {
         val now = System.currentTimeMillis()
         if (hasValidAdminSession(now)) return true
         if (hasValidBuyerSession(now)) return true
+        if (hasValidDiningHallSession(now)) return true
         if (hasValidCustomerSession(now)) return true
         return false
     }
@@ -2332,6 +2642,7 @@ class LojinhaAdminServer(
         val now = System.currentTimeMillis()
         if (hasValidAdminSession(now)) return "ADMIN"
         if (hasValidBuyerSession(now)) return "BUYER"
+        if (hasValidDiningHallSession(now)) return "DINING_HALL"
         if (hasValidCustomerSession(now)) return "CUSTOMER"
         return null
     }
@@ -2345,6 +2656,12 @@ class LojinhaAdminServer(
     private suspend fun ApplicationCall.checkBuyerAuth(): Boolean {
         if (hasValidBuyerSession()) return true
         respond(HttpStatusCode.Unauthorized, "Unauthorized buyer access")
+        return false
+    }
+
+    private suspend fun ApplicationCall.checkDiningHallAuth(): Boolean {
+        if (hasValidDiningHallSession()) return true
+        respond(HttpStatusCode.Unauthorized, "Unauthorized dining hall access")
         return false
     }
 

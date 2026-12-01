@@ -150,5 +150,35 @@ data class BuyerSaveDraftSettlementRequest(
     val productSettlements: List<BuyerProductPriceDraft> = emptyList()
 )
 
+@Serializable
+data class DiningHallStateResponse(
+    val shoppingItems: List<ShoppingListItem> = emptyList(),
+    val masterItems: List<DiningHallMasterItem> = emptyList(),
+    val products: List<Product> = emptyList()
+)
+
+@Serializable
+data class DiningHallMasterSelection(
+    val masterItemId: String,
+    val quantity: String? = null
+)
+
+@Serializable
+data class DiningHallAddFromMasterRequest(
+    val selections: List<DiningHallMasterSelection> = emptyList()
+)
+
+@Serializable
+data class DiningHallCsvImportRequest(
+    val csvContent: String = ""
+)
+
+@Serializable
+data class DiningHallCsvImportResponse(
+    val importedCount: Int = 0,
+    val skippedCount: Int = 0
+)
+
+
 
 

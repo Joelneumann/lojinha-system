@@ -58,3 +58,9 @@ enum class BalanceWarningLevel {
     NEGATIVE
 }
 
+@Serializable
+enum class ShoppingListSource {
+    LOJINHA,
+    DINING_HALL
+}
+

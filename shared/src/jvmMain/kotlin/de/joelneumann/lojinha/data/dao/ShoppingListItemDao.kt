@@ -30,6 +30,9 @@ interface ShoppingListItemDao {
     @Query("DELETE FROM shopping_list_items WHERE id = :id")
     suspend fun deleteItemById(id: String)
 
+    @Query("DELETE FROM shopping_list_items WHERE source = :source")
+    suspend fun deleteItemsBySource(source: String)
+
     @Query("DELETE FROM shopping_list_items")
     suspend fun deleteAllItems()
 

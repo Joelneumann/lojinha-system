@@ -74,14 +74,18 @@ fun String.isReservedAdminOnlyName(): Boolean =
  * ("admin" or the configured [buyerLoginName], defaulting to "Buyer").
  */
 fun String.isReservedAdminName(
-    buyerLoginName: String = SystemSettings.DEFAULT_BUYER_LOGIN_NAME
+    buyerLoginName: String = SystemSettings.DEFAULT_BUYER_LOGIN_NAME,
+    diningHallLoginName: String = SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
 ): Boolean {
     val normalized = normalizeUserName()
     if (normalized == "admin") return true
     val normalizedBuyer = buyerLoginName.trim()
         .ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME }
         .normalizeUserName()
-    return normalized == normalizedBuyer
+    val normalizedDiningHall = diningHallLoginName.trim()
+        .ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+        .normalizeUserName()
+    return normalized == normalizedBuyer || normalized == normalizedDiningHall
 }
 
 /**

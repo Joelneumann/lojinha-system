@@ -176,6 +176,30 @@ object DatabaseFactory {
         connection.execSQL("ALTER TABLE `settings` ADD COLUMN `buyerLoginName` TEXT NOT NULL DEFAULT 'Buyer'")
     }
 
+    internal val MIGRATION_23_24 = loggedMigration(23, 24, "adding dining hall shopping list source, categories, price estimation, master list, and login settings") { connection ->
+        connection.execSQL("ALTER TABLE `shopping_list_items` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'LOJINHA'")
+        connection.execSQL("ALTER TABLE `shopping_list_items` ADD COLUMN `category` TEXT DEFAULT NULL")
+        connection.execSQL("ALTER TABLE `shopping_list_items` ADD COLUMN `estimatedPriceCents` INTEGER DEFAULT NULL")
+        connection.execSQL("ALTER TABLE `settings` ADD COLUMN `diningHallPasswordHash` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `settings` ADD COLUMN `diningHallLoginName` TEXT NOT NULL DEFAULT 'DiningHall'")
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `dining_hall_master_items` (
+                `id` TEXT NOT NULL,
+                `productId` TEXT,
+                `name` TEXT NOT NULL,
+                `defaultQuantity` TEXT NOT NULL,
+                `category` TEXT,
+                `estimatedPriceCents` INTEGER,
+                `sortOrder` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_dining_hall_master_items_sortOrder` ON `dining_hall_master_items` (`sortOrder`)")
+    }
+
     fun defaultVeggieUnitTypes(timestamp: Long = System.currentTimeMillis()): List<VeggieUnitTypeEntity> = listOf(
         VeggieUnitTypeEntity(id = "unit-kg", name = "kg", allowDecimals = true, isActive = true, updatedAt = timestamp),
         VeggieUnitTypeEntity(id = "unit-piece", name = "Unit", allowDecimals = false, isActive = true, updatedAt = timestamp),
@@ -243,7 +267,7 @@ object DatabaseFactory {
         )
         builder.setDriver(BundledSQLiteDriver())
         builder.setQueryCoroutineContext(Dispatchers.IO)
-        builder.addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)
+        builder.addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
         builder.addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(connection: SQLiteConnection) {
                 AppLogger.info(TAG, "Room onCreate: Fresh database created from scratch (initial install).")

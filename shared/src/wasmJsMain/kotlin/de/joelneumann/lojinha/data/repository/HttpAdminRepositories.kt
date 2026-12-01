@@ -990,6 +990,15 @@ class HttpShoppingListRepository(private val client: AdminNetworkClient) : Shopp
         ensureSuccess("deleteItem", response)
     }
 
+    override suspend fun clearItemsBySource(source: ShoppingListSource) {
+        val response = performCall {
+            client.httpClient.delete(client.resolveUrl("/api/admin/shopping-list?source=${source.name}")) {
+                client.run { appendAdminAuth() }
+            }
+        }
+        ensureSuccess("clearItemsBySource", response)
+    }
+
     override suspend fun clearAllItems() {
         val response = performCall {
             client.httpClient.delete(client.resolveUrl("/api/admin/shopping-list")) {
