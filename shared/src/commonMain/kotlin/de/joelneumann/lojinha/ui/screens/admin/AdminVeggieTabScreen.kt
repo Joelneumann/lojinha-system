@@ -1,10 +1,12 @@
 package de.joelneumann.lojinha.ui.screens.admin
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -119,228 +121,265 @@ fun AdminVeggieTabScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Sub-Tab Selector Bar + "Open New Round" Quick Action
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SubTabButton(
-                    label = strings.veggieSubTabRound,
-                    icon = Icons.Default.TableChart,
-                    selected = currentSubTab == AdminVeggieSubTab.ACTIVE_ROUND,
-                    onClick = {
-                        if (currentSubTab != AdminVeggieSubTab.ACTIVE_ROUND) {
-                            if (hasUnsavedSettlementChanges) {
-                                pendingSubTab = AdminVeggieSubTab.ACTIVE_ROUND
-                                showDiscardConfirmDialog = true
-                            } else {
-                                if (editingPastRound != null) {
-                                    viewModel.closePastRoundEditor()
-                                }
-                                viewModel.selectSubTab(AdminVeggieSubTab.ACTIVE_ROUND)
-                            }
-                        }
-                    }
-                )
-                SubTabButton(
-                    label = strings.veggieSubTabCatalog,
-                    icon = Icons.Default.Eco,
-                    selected = currentSubTab == AdminVeggieSubTab.CATALOG,
-                    onClick = {
-                        if (currentSubTab != AdminVeggieSubTab.CATALOG) {
-                            if (hasUnsavedSettlementChanges) {
-                                pendingSubTab = AdminVeggieSubTab.CATALOG
-                                showDiscardConfirmDialog = true
-                            } else {
-                                if (editingPastRound != null) {
-                                    viewModel.closePastRoundEditor()
-                                }
-                                viewModel.selectSubTab(AdminVeggieSubTab.CATALOG)
-                            }
-                        }
-                    }
-                )
-                SubTabButton(
-                    label = strings.veggieSubTabHistory,
-                    icon = Icons.Default.History,
-                    selected = currentSubTab == AdminVeggieSubTab.HISTORY,
-                    onClick = {
-                        if (currentSubTab != AdminVeggieSubTab.HISTORY) {
-                            if (hasUnsavedSettlementChanges) {
-                                pendingSubTab = AdminVeggieSubTab.HISTORY
-                                showDiscardConfirmDialog = true
-                            } else {
-                                viewModel.selectSubTab(AdminVeggieSubTab.HISTORY)
-                            }
-                        }
-                    }
-                )
+        // Sub-Tab Selector Bar + Top Action Buttons (single row, compact on smaller screens)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompact = maxWidth < 1100.dp
+            val rowSpacing = if (isCompact) 6.dp else 8.dp
+            val btnPadding = if (isCompact) {
+                PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+            } else {
+                PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             }
+            val btnFontSize = if (isCompact) 11.sp else 12.sp
+            val btnIconSize = if (isCompact) 14.dp else 16.dp
+            val badgeHeight = if (isCompact) 34.dp else ButtonDefaults.MinHeight
 
-            // Top action buttons based on selected sub-tab
-            when (currentSubTab) {
-                AdminVeggieSubTab.ACTIVE_ROUND -> {
-                    val currentRound = activeRound
-                    if (currentRound != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (onExportBuyerPdf != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        if (hasUnsavedSettlementChanges) {
-                                            pendingPdfExport = PendingPdfExport(currentRound.id, isBuyer = true)
-                                        } else {
-                                            pendingPdfConfirmation = VeggiePdfExportTarget.Buyer(currentRound.id)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.widthIn(min = this@BoxWithConstraints.maxWidth),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(rowSpacing)) {
+                        SubTabButton(
+                            label = strings.veggieSubTabRound,
+                            icon = Icons.Default.TableChart,
+                            selected = currentSubTab == AdminVeggieSubTab.ACTIVE_ROUND,
+                            compact = isCompact,
+                            onClick = {
+                                if (currentSubTab != AdminVeggieSubTab.ACTIVE_ROUND) {
+                                    if (hasUnsavedSettlementChanges) {
+                                        pendingSubTab = AdminVeggieSubTab.ACTIVE_ROUND
+                                        showDiscardConfirmDialog = true
+                                    } else {
+                                        if (editingPastRound != null) {
+                                            viewModel.closePastRoundEditor()
                                         }
-                                    },
-                                    enabled = !isSaving,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        viewModel.selectSubTab(AdminVeggieSubTab.ACTIVE_ROUND)
+                                    }
+                                }
+                            }
+                        )
+                        SubTabButton(
+                            label = strings.veggieSubTabCatalog,
+                            icon = Icons.Default.Eco,
+                            selected = currentSubTab == AdminVeggieSubTab.CATALOG,
+                            compact = isCompact,
+                            onClick = {
+                                if (currentSubTab != AdminVeggieSubTab.CATALOG) {
+                                    if (hasUnsavedSettlementChanges) {
+                                        pendingSubTab = AdminVeggieSubTab.CATALOG
+                                        showDiscardConfirmDialog = true
+                                    } else {
+                                        if (editingPastRound != null) {
+                                            viewModel.closePastRoundEditor()
+                                        }
+                                        viewModel.selectSubTab(AdminVeggieSubTab.CATALOG)
+                                    }
+                                }
+                            }
+                        )
+                        SubTabButton(
+                            label = strings.veggieSubTabHistory,
+                            icon = Icons.Default.History,
+                            selected = currentSubTab == AdminVeggieSubTab.HISTORY,
+                            compact = isCompact,
+                            onClick = {
+                                if (currentSubTab != AdminVeggieSubTab.HISTORY) {
+                                    if (hasUnsavedSettlementChanges) {
+                                        pendingSubTab = AdminVeggieSubTab.HISTORY
+                                        showDiscardConfirmDialog = true
+                                    } else {
+                                        viewModel.selectSubTab(AdminVeggieSubTab.HISTORY)
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(rowSpacing))
+
+                    // Top action buttons based on selected sub-tab
+                    when (currentSubTab) {
+                        AdminVeggieSubTab.ACTIVE_ROUND -> {
+                            val currentRound = activeRound
+                            if (currentRound != null) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(strings.exportBuyerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = 12.sp)
-                                    if (currentRound.buyerPdfExportedAt != null) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        if (currentRound.isAdminBuyerPdfOutdated) {
-                                            AdminStatusBadge(
-                                                text = strings.buyerPdfOutdatedBadge,
-                                                type = AdminBadgeType.WARNING
+                                    if (onExportBuyerPdf != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (hasUnsavedSettlementChanges) {
+                                                    pendingPdfExport = PendingPdfExport(currentRound.id, isBuyer = true)
+                                                } else {
+                                                    pendingPdfConfirmation = VeggiePdfExportTarget.Buyer(currentRound.id)
+                                                }
+                                            },
+                                            enabled = !isSaving,
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = btnPadding,
+                                            modifier = Modifier.defaultMinSize(minHeight = badgeHeight)
+                                        ) {
+                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(btnIconSize))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(strings.exportBuyerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = btnFontSize, maxLines = 1, softWrap = false)
+                                            if (currentRound.buyerPdfExportedAt != null) {
+                                                Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
+                                                if (currentRound.isAdminBuyerPdfOutdated) {
+                                                    AdminStatusBadge(
+                                                        text = strings.buyerPdfOutdatedBadge,
+                                                        type = AdminBadgeType.WARNING
+                                                    )
+                                                } else {
+                                                    ExportedBadgePill()
+                                                }
+                                            }
+                                        }
+                                        val buyerBadgeText = when {
+                                            currentRound.buyerPortalPdfExportedAt == null -> strings.adminBuyerPortalPdfNotExported
+                                            currentRound.isBuyerPortalPdfOutdated -> strings.adminBuyerPortalPdfOutdated
+                                            else -> strings.adminBuyerPortalPdfUpToDate
+                                        }
+                                        val (buyerBadgeBg, buyerBadgeBorder, buyerBadgeTextColor) = when {
+                                            currentRound.buyerPortalPdfExportedAt == null -> Triple(
+                                                PrimaryNavy.copy(alpha = 0.08f),
+                                                PrimaryNavy.copy(alpha = 0.25f),
+                                                PrimaryNavy
                                             )
-                                        } else {
-                                            ExportedBadgePill()
+                                            currentRound.isBuyerPortalPdfOutdated -> Triple(
+                                                ColorWarningAmber.copy(alpha = 0.14f),
+                                                ColorWarningAmber,
+                                                ColorWarningAmber
+                                            )
+                                            else -> Triple(
+                                                ColorSuccessEmerald.copy(alpha = 0.14f),
+                                                ColorSuccessEmerald,
+                                                ColorSuccessEmerald
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = buyerBadgeBg,
+                                            border = BorderStroke(1.dp, buyerBadgeBorder),
+                                            modifier = Modifier.height(badgeHeight)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = 4.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = buyerBadgeText,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = buyerBadgeTextColor,
+                                                    fontSize = btnFontSize,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                                val buyerBadgeText = when {
-                                    currentRound.buyerPortalPdfExportedAt == null -> strings.adminBuyerPortalPdfNotExported
-                                    currentRound.isBuyerPortalPdfOutdated -> strings.adminBuyerPortalPdfOutdated
-                                    else -> strings.adminBuyerPortalPdfUpToDate
-                                }
-                                val (buyerBadgeBg, buyerBadgeBorder, buyerBadgeTextColor) = when {
-                                    currentRound.buyerPortalPdfExportedAt == null -> Triple(
-                                        PrimaryNavy.copy(alpha = 0.08f),
-                                        PrimaryNavy.copy(alpha = 0.25f),
-                                        PrimaryNavy
-                                    )
-                                    currentRound.isBuyerPortalPdfOutdated -> Triple(
-                                        ColorWarningAmber.copy(alpha = 0.14f),
-                                        ColorWarningAmber,
-                                        ColorWarningAmber
-                                    )
-                                    else -> Triple(
-                                        ColorSuccessEmerald.copy(alpha = 0.14f),
-                                        ColorSuccessEmerald,
-                                        ColorSuccessEmerald
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = buyerBadgeBg,
-                                    border = BorderStroke(1.dp, buyerBadgeBorder),
-                                    modifier = Modifier.height(ButtonDefaults.MinHeight)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = buyerBadgeText,
-                                            fontWeight = FontWeight.Bold,
-                                            color = buyerBadgeTextColor,
-                                            fontSize = 12.sp,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            if (onExportWorkerPdf != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        if (hasUnsavedSettlementChanges) {
-                                            pendingPdfExport = PendingPdfExport(currentRound.id, isBuyer = false)
-                                        } else {
-                                            pendingPdfConfirmation = VeggiePdfExportTarget.Worker(currentRound.id)
+                                    if (onExportWorkerPdf != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (hasUnsavedSettlementChanges) {
+                                                    pendingPdfExport = PendingPdfExport(currentRound.id, isBuyer = false)
+                                                } else {
+                                                    pendingPdfConfirmation = VeggiePdfExportTarget.Worker(currentRound.id)
+                                                }
+                                            },
+                                            enabled = !isSaving,
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = btnPadding,
+                                            modifier = Modifier.defaultMinSize(minHeight = badgeHeight)
+                                        ) {
+                                            Icon(Icons.Default.GridOn, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(btnIconSize))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(strings.exportWorkerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = btnFontSize, maxLines = 1, softWrap = false)
+                                            if (currentRound.workerPdfExportedAt != null) {
+                                                Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
+                                                ExportedBadgePill()
+                                            }
                                         }
-                                    },
-                                    enabled = !isSaving,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.GridOn, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(strings.exportWorkerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = 12.sp)
-                                    if (currentRound.workerPdfExportedAt != null) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        ExportedBadgePill()
                                     }
                                 }
                             }
                         }
-                    }
-                }
-                AdminVeggieSubTab.CATALOG -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (onExportVeggieProductsCsv != null) {
-                            CompactCsvExportButton(onClick = onExportVeggieProductsCsv)
-                        }
-                        if (onExportOrderFormPdf != null) {
-                            OutlinedButton(
-                                onClick = { pendingPdfConfirmation = VeggiePdfExportTarget.OrderForm },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        AdminVeggieSubTab.CATALOG -> {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(strings.exportOrderFormPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-                AdminVeggieSubTab.HISTORY -> {
-                    val pastRound = editingPastRound
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (onExportVeggieOrdersCsv != null) {
-                            CompactCsvExportButton(onClick = onExportVeggieOrdersCsv)
-                        }
-                        if (pastRound != null) {
-                            if (onExportBuyerPdf != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingPdfConfirmation = VeggiePdfExportTarget.Buyer(pastRound.id)
-                                    },
-                                    enabled = !isSaving,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(strings.exportBuyerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = 12.sp)
-                                    if (pastRound.buyerPdfExportedAt != null) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        ExportedBadgePill()
+                                if (onExportVeggieProductsCsv != null) {
+                                    CompactCsvExportButton(onClick = onExportVeggieProductsCsv)
+                                }
+                                if (onExportOrderFormPdf != null) {
+                                    OutlinedButton(
+                                        onClick = { pendingPdfConfirmation = VeggiePdfExportTarget.OrderForm },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = btnPadding,
+                                        modifier = Modifier.defaultMinSize(minHeight = badgeHeight)
+                                    ) {
+                                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(btnIconSize))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(strings.exportOrderFormPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = btnFontSize, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
-                            if (onExportWorkerPdf != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingPdfConfirmation = VeggiePdfExportTarget.Worker(pastRound.id)
-                                    },
-                                    enabled = !isSaving,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.GridOn, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(strings.exportWorkerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = 12.sp)
-                                    if (pastRound.workerPdfExportedAt != null) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        ExportedBadgePill()
+                        }
+                        AdminVeggieSubTab.HISTORY -> {
+                            val pastRound = editingPastRound
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (onExportVeggieOrdersCsv != null) {
+                                    CompactCsvExportButton(onClick = onExportVeggieOrdersCsv)
+                                }
+                                if (pastRound != null) {
+                                    if (onExportBuyerPdf != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                pendingPdfConfirmation = VeggiePdfExportTarget.Buyer(pastRound.id)
+                                            },
+                                            enabled = !isSaving,
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = btnPadding,
+                                            modifier = Modifier.defaultMinSize(minHeight = badgeHeight)
+                                        ) {
+                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(btnIconSize))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(strings.exportBuyerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = btnFontSize, maxLines = 1, softWrap = false)
+                                            if (pastRound.buyerPdfExportedAt != null) {
+                                                Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
+                                                ExportedBadgePill()
+                                            }
+                                        }
+                                    }
+                                    if (onExportWorkerPdf != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                pendingPdfConfirmation = VeggiePdfExportTarget.Worker(pastRound.id)
+                                            },
+                                            enabled = !isSaving,
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = btnPadding,
+                                            modifier = Modifier.defaultMinSize(minHeight = badgeHeight)
+                                        ) {
+                                            Icon(Icons.Default.GridOn, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(btnIconSize))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(strings.exportWorkerPdfBtn, fontWeight = FontWeight.Bold, color = PrimaryNavy, fontSize = btnFontSize, maxLines = 1, softWrap = false)
+                                            if (pastRound.workerPdfExportedAt != null) {
+                                                Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
+                                                ExportedBadgePill()
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -856,6 +895,7 @@ private fun SubTabButton(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     OutlinedButton(
@@ -866,11 +906,12 @@ private fun SubTabButton(
             contentColor = if (selected) SurfaceWhite else PrimaryNavy
         ),
         border = BorderStroke(1.dp, if (selected) AccentNavy else DividerBorder),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+        contentPadding = if (compact) PaddingValues(horizontal = 10.dp, vertical = 6.dp) else PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        modifier = if (compact) Modifier.defaultMinSize(minHeight = 34.dp) else Modifier
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 14.dp else 16.dp))
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
+        Text(label, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
