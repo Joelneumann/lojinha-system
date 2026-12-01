@@ -1074,6 +1074,12 @@ object GermanStrings : AppStrings {
     override fun buyerPriceMismatchExpected(qty: String, unit: String, unitPrice: String, expectedTotal: String) =
         "$qty $unit × $unitPrice = $expectedTotal"
     override fun effectiveUnitPriceShort(formattedPrice: String, unit: String) = "Eff. $formattedPrice/$unit"
+    override val buyerExportBlankPdfOption = "Leere Einkaufsliste"
+    override val buyerExportFilledPdfOption = "Mit eingetragenen Werten"
+    override val buyerCurrentWeekTab = "Aktuelle Woche"
+    override val buyerHistoryTab = "Verlauf (Wochen)"
+    override val buyerHistoryEmpty = "Noch keine abgerechneten Wochen vorhanden."
+    override val buyerHistoryReadOnlyBadge = "Schreibgeschützt"
 
     // Serial Scale (Prix 3 Plus)
     override val scaleSectionTitle = "Waage (Prix 3 Plus Seriell)"

@@ -2,6 +2,7 @@ package de.joelneumann.lojinha.data.service
 
 import com.lowagie.text.*
 import com.lowagie.text.pdf.*
+import de.joelneumann.lojinha.domain.model.BuyerProductPriceDraft
 import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.User
 import de.joelneumann.lojinha.domain.model.VeggieOrderEntry
@@ -9,6 +10,7 @@ import de.joelneumann.lojinha.domain.model.VeggieOrderRound
 import de.joelneumann.lojinha.domain.model.VeggieProduct
 import de.joelneumann.lojinha.domain.model.VeggieQuantityScaling
 import de.joelneumann.lojinha.domain.model.VeggieUnitType
+import de.joelneumann.lojinha.domain.service.VeggieSettlementCalculator
 import de.joelneumann.lojinha.ui.utils.Formatting
 import de.joelneumann.lojinha.ui.utils.IsoWeekUtils
 import de.joelneumann.lojinha.ui.utils.sortedByAccentInsensitive
@@ -155,10 +157,12 @@ object VeggieOrderPdfGenerator {
         round: VeggieOrderRound,
         entries: List<VeggieOrderEntry>,
         language: Language = Language.BR,
-        products: List<VeggieProduct> = emptyList()
+        products: List<VeggieProduct> = emptyList(),
+        filledSettlements: List<BuyerProductPriceDraft>? = null,
+        filledBuyerOperationFeeCents: Long? = null
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        writeBuyerShoppingListPdf(out, round, entries, language, products)
+        writeBuyerShoppingListPdf(out, round, entries, language, products, filledSettlements, filledBuyerOperationFeeCents)
         return out.toByteArray()
     }
 
@@ -167,11 +171,13 @@ object VeggieOrderPdfGenerator {
         round: VeggieOrderRound,
         entries: List<VeggieOrderEntry>,
         language: Language = Language.BR,
-        products: List<VeggieProduct> = emptyList()
+        products: List<VeggieProduct> = emptyList(),
+        filledSettlements: List<BuyerProductPriceDraft>? = null,
+        filledBuyerOperationFeeCents: Long? = null
     ): File {
         outputFile.parentFile?.mkdirs()
         FileOutputStream(outputFile).use { fos ->
-            writeBuyerShoppingListPdf(fos, round, entries, language, products)
+            writeBuyerShoppingListPdf(fos, round, entries, language, products, filledSettlements, filledBuyerOperationFeeCents)
         }
         AppLogger.info(TAG, "Generated Buyer Shopping List PDF at: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
         return outputFile
@@ -182,7 +188,9 @@ object VeggieOrderPdfGenerator {
         round: VeggieOrderRound,
         entries: List<VeggieOrderEntry>,
         language: Language,
-        products: List<VeggieProduct>
+        products: List<VeggieProduct>,
+        filledSettlements: List<BuyerProductPriceDraft>? = null,
+        filledBuyerOperationFeeCents: Long? = null
     ) {
         val labels = labelsFor(language)
         val weekInfo = IsoWeekUtils.fromEpochMillis(round.openedAt)
@@ -242,6 +250,10 @@ object VeggieOrderPdfGenerator {
         addTh(labels.colActualUnitPrice, Element.ALIGN_RIGHT)
         addTh(labels.colTotalSpent, Element.ALIGN_RIGHT)
 
+        val includeFilledValues = filledSettlements != null || filledBuyerOperationFeeCents != null
+        val settlementsByProductId = (filledSettlements ?: emptyList()).associateBy { it.productId }
+        var subtotalCents = 0L
+
         if (groupedByProduct.isEmpty()) {
             val emptyCell = PdfPCell(Phrase(labels.emptyRoundMessage, FONT_MUTED)).apply {
                 colspan = 5
@@ -293,13 +305,35 @@ object VeggieOrderPdfGenerator {
                 table.addCell(buildDataCell(sample.veggieNameSnapshot, FONT_BODY_BOLD, Element.ALIGN_LEFT))
                 table.addCell(buildDataCell(formattedTotalQty, FONT_BODY_BOLD, Element.ALIGN_CENTER))
                 table.addCell(buildDataCell(unitDisplay, FONT_BODY, Element.ALIGN_CENTER))
-                // Blank write-in cells for Actual Unit Price and Total Spent
-                table.addCell(buildDataCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
-                table.addCell(buildDataCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+
+                if (includeFilledValues) {
+                    val settlement = settlementsByProductId[sample.veggieProductId]
+                    val unitPriceCents = settlement?.marketUnitPriceCents
+                    val resolvedTotalSpentCents = settlement?.totalSpentCents
+                        ?: unitPriceCents?.let {
+                            VeggieSettlementCalculator.calculateTotalSpentFromUnitPrice(it, totalOrderedScaled)
+                        }
+                    if (resolvedTotalSpentCents != null) {
+                        subtotalCents += resolvedTotalSpentCents
+                    }
+                    val unitPriceText = unitPriceCents?.let { Formatting.formatBrl(it, language) }.orEmpty()
+                    val totalSpentText = resolvedTotalSpentCents?.let { Formatting.formatBrl(it, language) }.orEmpty()
+                    table.addCell(buildDataCell(unitPriceText, FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                    table.addCell(buildDataCell(totalSpentText, FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                } else {
+                    // Blank write-in cells for Actual Unit Price and Total Spent
+                    table.addCell(buildDataCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                    table.addCell(buildDataCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                }
             }
 
             // Summary rows under the list: Sub-Total, Frete, Total Geral aligning under Total Spent column
-            fun addSummaryRow(labelText: String, isGrandTotal: Boolean = false, topPadding: Float = 6f) {
+            fun addSummaryRow(
+                labelText: String,
+                valueText: String = "",
+                isGrandTotal: Boolean = false,
+                topPadding: Float = 6f
+            ) {
                 val labelCell = PdfPCell(Phrase(labelText, if (isGrandTotal) FONT_BODY_BOLD else FONT_BODY)).apply {
                     colspan = 4
                     horizontalAlignment = Element.ALIGN_RIGHT
@@ -309,22 +343,44 @@ object VeggieOrderPdfGenerator {
                     setPaddingBottom(5f)
                     border = Rectangle.NO_BORDER
                 }
-                val inputCell = PdfPCell(Phrase("", FONT_BODY)).apply {
+                val inputCell = PdfPCell(Phrase(valueText, if (isGrandTotal) FONT_BODY_BOLD else FONT_BODY)).apply {
                     colspan = 1
                     backgroundColor = Color.WHITE
                     border = Rectangle.BOX
                     borderColor = if (isGrandTotal) COLOR_PRIMARY else COLOR_BORDER
                     borderWidth = if (isGrandTotal) 1.25f else 0.75f
                     minimumHeight = 26f
-                    setPadding(4f)
+                    horizontalAlignment = Element.ALIGN_RIGHT
+                    verticalAlignment = Element.ALIGN_MIDDLE
+                    setPaddingLeft(6f)
+                    setPaddingRight(6f)
+                    setPaddingTop(4f)
+                    setPaddingBottom(4f)
                 }
                 table.addCell(labelCell)
                 table.addCell(inputCell)
             }
 
-            addSummaryRow(labels.subtotalLabel, isGrandTotal = false, topPadding = 10f)
-            addSummaryRow(labels.freightLabel, isGrandTotal = false, topPadding = 5f)
-            addSummaryRow(labels.grandTotalLabel, isGrandTotal = true, topPadding = 5f)
+            val feeCents = (filledBuyerOperationFeeCents ?: 0L).coerceAtLeast(0L)
+            val grandTotalCents = subtotalCents + feeCents
+            addSummaryRow(
+                labelText = labels.subtotalLabel,
+                valueText = if (includeFilledValues) Formatting.formatBrl(subtotalCents, language) else "",
+                isGrandTotal = false,
+                topPadding = 10f
+            )
+            addSummaryRow(
+                labelText = labels.freightLabel,
+                valueText = if (includeFilledValues) Formatting.formatBrl(feeCents, language) else "",
+                isGrandTotal = false,
+                topPadding = 5f
+            )
+            addSummaryRow(
+                labelText = labels.grandTotalLabel,
+                valueText = if (includeFilledValues) Formatting.formatBrl(grandTotalCents, language) else "",
+                isGrandTotal = true,
+                topPadding = 5f
+            )
         }
 
         document.add(table)

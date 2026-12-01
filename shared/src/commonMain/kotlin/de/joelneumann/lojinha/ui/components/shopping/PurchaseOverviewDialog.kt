@@ -129,11 +129,12 @@ fun PurchaseOverviewDialog(
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown) {
                         lastInteractionTime = currentTimeMillis()
-                        if (event.key == Key.Escape) {
-                            safeLogout()
-                            true
-                        } else {
-                            false
+                        when (event.key) {
+                            Key.Escape, Key.Enter, Key.NumPadEnter -> {
+                                safeLogout()
+                                true
+                            }
+                            else -> false
                         }
                     } else {
                         false

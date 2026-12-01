@@ -2248,5 +2248,181 @@ class LojinhaAdminServerTest {
             Thread.sleep(200)
         }
     }
+
+    @Test
+    fun testBuyerFilledPdfExportAndReadOnlySettledHistory() {
+        var buyerSettings = SystemSettings(
+            adminPasswordHash = de.joelneumann.lojinha.security.PasswordHasher.hash("adminSecret99"),
+            buyerPasswordHash = de.joelneumann.lojinha.security.PasswordHasher.hash("buyerSecret42")
+        )
+        val buyerSettingsRepo = object : SettingsRepository {
+            override suspend fun getSettings(): SystemSettings = buyerSettings
+            override fun getSettingsFlow(): Flow<SystemSettings> = flowOf(buyerSettings)
+            override suspend fun updateSettings(settings: SystemSettings, notifyDataChanged: Boolean) {
+                buyerSettings = settings
+            }
+        }
+        val isolatedPort = 18091
+        val isolatedServer = LojinhaAdminServer(
+            productRepository = fakeProductRepo,
+            userRepository = fakeUserRepo,
+            transactionRepository = fakeTransactionRepo,
+            billingListRepository = fakeBillingListRepo,
+            settingsRepository = buyerSettingsRepo,
+            veggieOrderRepository = fakeVeggieRepo,
+            port = isolatedPort
+        )
+        isolatedServer.start()
+        Thread.sleep(300)
+        try {
+            fakeVeggieProducts.clear()
+            fakeVeggieProducts.add(
+                VeggieProduct(
+                    id = "vp-hist-1",
+                    name = "Carrots",
+                    unitTypeId = "unit-kg",
+                    estimatedPriceCents = 500L,
+                    excludeFromBuyerPdf = false
+                )
+            )
+            fakeVeggieRounds.clear()
+            fakeVeggieEntries.clear()
+            fakeVeggieSettlements.clear()
+
+            val settledRound = VeggieOrderRound(
+                id = "vr-settled-1",
+                openedAt = 1_776_672_000_000L,
+                closedAt = 1_776_680_000_000L,
+                settledAt = 1_776_690_000_000L,
+                status = VeggieRoundStatus.SETTLED,
+                buyerOperationFeeCents = 800L,
+                transportFeeCents = 1500L,
+                transporterUserId = "u1"
+            )
+            val closedRound = VeggieOrderRound(
+                id = "vr-closed-cur",
+                openedAt = 1_777_276_800_000L,
+                closedAt = 1_777_280_000_000L,
+                status = VeggieRoundStatus.CLOSED,
+                buyerOperationFeeCents = 500L
+            )
+            fakeVeggieRounds.add(settledRound)
+            fakeVeggieRounds.add(closedRound)
+
+            fakeVeggieEntries.add(
+                VeggieOrderEntry(
+                    id = "ve-settled-1",
+                    roundId = settledRound.id,
+                    userId = "u1",
+                    userNameSnapshot = "Alice",
+                    veggieProductId = "vp-hist-1",
+                    veggieNameSnapshot = "Carrots",
+                    unitNameSnapshot = "kg",
+                    allowDecimalsSnapshot = true,
+                    orderedQuantityScaled = 2000L
+                )
+            )
+            fakeVeggieEntries.add(
+                VeggieOrderEntry(
+                    id = "ve-closed-1",
+                    roundId = closedRound.id,
+                    userId = "u1",
+                    userNameSnapshot = "Alice",
+                    veggieProductId = "vp-hist-1",
+                    veggieNameSnapshot = "Carrots",
+                    unitNameSnapshot = "kg",
+                    allowDecimalsSnapshot = true,
+                    orderedQuantityScaled = 3000L
+                )
+            )
+            fakeVeggieSettlements.add(
+                VeggieRoundProductSettlement(
+                    roundId = settledRound.id,
+                    veggieProductId = "vp-hist-1",
+                    marketUnitPriceCents = 450L,
+                    totalSpentCents = 900L
+                )
+            )
+
+            val loginRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/login"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"buyerSecret42"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            val buyerCookie = loginRes.headers().allValues("Set-Cookie")
+                .first { it.startsWith("lojinha_buyer_session=") }
+                .substringBefore(";")
+
+            // 1. POST filled PDF for current CLOSED round
+            val filledPdfReq = BuyerExportFilledPdfRequest(
+                roundId = closedRound.id,
+                buyerOperationFeeCents = 1200L,
+                productSettlements = listOf(
+                    BuyerProductPriceDraft(
+                        productId = "vp-hist-1",
+                        marketUnitPriceCents = 600L,
+                        totalSpentCents = 1800L
+                    )
+                )
+            )
+            val filledPdfRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/round/buyer-pdf?lang=BR"))
+                    .header("Cookie", buyerCookie)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(testJson.encodeToString(BuyerExportFilledPdfRequest.serializer(), filledPdfReq)))
+                    .build(),
+                HttpResponse.BodyHandlers.ofByteArray()
+            )
+            assertEquals(200, filledPdfRes.statusCode())
+            assertTrue(String(filledPdfRes.body().take(5).toByteArray(), Charsets.US_ASCII) == "%PDF-")
+
+            // 2. GET history returns only SETTLED rounds with sanitized fields
+            val historyRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/history"))
+                    .header("Cookie", buyerCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, historyRes.statusCode())
+            val history = testJson.decodeFromString<BuyerVeggieHistoryResponse>(historyRes.body())
+            assertEquals(1, history.rounds.size)
+            assertEquals(settledRound.id, history.rounds.first().round?.id)
+            assertEquals(0L, history.rounds.first().round?.transportFeeCents)
+            assertNull(history.rounds.first().round?.transporterUserId)
+            assertEquals(450L, history.rounds.first().items.first().marketUnitPriceCents)
+            assertEquals(900L, history.rounds.first().items.first().totalSpentCents)
+
+            // 3. GET history PDF for SETTLED round succeeds; for CLOSED round returns 409
+            val histPdfRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/history/${settledRound.id}/buyer-pdf?lang=BR"))
+                    .header("Cookie", buyerCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofByteArray()
+            )
+            assertEquals(200, histPdfRes.statusCode())
+            assertTrue(String(histPdfRes.body().take(5).toByteArray(), Charsets.US_ASCII) == "%PDF-")
+
+            val nonSettledHistPdfRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/history/${closedRound.id}/buyer-pdf?lang=BR"))
+                    .header("Cookie", buyerCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(409, nonSettledHistPdfRes.statusCode())
+        } finally {
+            isolatedServer.stop()
+            Thread.sleep(200)
+        }
+    }
 }
 

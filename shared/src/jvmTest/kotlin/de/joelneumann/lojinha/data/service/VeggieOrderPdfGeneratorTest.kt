@@ -345,4 +345,72 @@ class VeggieOrderPdfGeneratorTest {
             reader.close()
         }
     }
+
+    @Test
+    fun testGenerateBuyerShoppingList_withFilledValues_populatesPricesAndTotals() {
+        val round = VeggieOrderRound(
+            id = "round-buyer-filled",
+            openedAt = 1_776_672_000_000L,
+            status = VeggieRoundStatus.CLOSED,
+            buyerOperationFeeCents = 15_00L
+        )
+        val entries = listOf(
+            VeggieOrderEntry(
+                id = "e-1",
+                roundId = round.id,
+                userId = "u-1",
+                userNameSnapshot = "Alice",
+                veggieProductId = "vp-carrot",
+                veggieNameSnapshot = "Cenoura",
+                unitNameSnapshot = "kg",
+                allowDecimalsSnapshot = true,
+                orderedQuantityScaled = 2500L
+            ),
+            VeggieOrderEntry(
+                id = "e-2",
+                roundId = round.id,
+                userId = "u-2",
+                userNameSnapshot = "Bob",
+                veggieProductId = "vp-lettuce",
+                veggieNameSnapshot = "Alface",
+                unitNameSnapshot = "Unidade",
+                allowDecimalsSnapshot = false,
+                orderedQuantityScaled = 3000L
+            )
+        )
+        val filledSettlements = listOf(
+            de.joelneumann.lojinha.domain.model.BuyerProductPriceDraft(
+                productId = "vp-carrot",
+                marketUnitPriceCents = 10_00L,
+                totalSpentCents = 25_00L
+            ),
+            // Only unit price provided -> total spent should auto-calculate (3 * 4.00 = 12.00)
+            de.joelneumann.lojinha.domain.model.BuyerProductPriceDraft(
+                productId = "vp-lettuce",
+                marketUnitPriceCents = 4_00L,
+                totalSpentCents = null
+            )
+        )
+
+        val bytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
+            round = round,
+            entries = entries,
+            language = Language.BR,
+            filledSettlements = filledSettlements,
+            filledBuyerOperationFeeCents = 15_00L
+        )
+        val reader = com.lowagie.text.pdf.PdfReader(bytes)
+        try {
+            val text = com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1)
+            assertTrue(text.contains("R$ 10,00"), "Should contain Cenoura unit price")
+            assertTrue(text.contains("R$ 25,00"), "Should contain Cenoura total spent")
+            assertTrue(text.contains("R$ 4,00"), "Should contain Alface unit price")
+            assertTrue(text.contains("R$ 12,00"), "Should contain auto-calculated Alface total spent")
+            assertTrue(text.contains("R$ 37,00"), "Should contain Subtotal (25 + 12 = 37)")
+            assertTrue(text.contains("R$ 15,00"), "Should contain Buyer Operation Fee")
+            assertTrue(text.contains("R$ 52,00"), "Should contain Grand Total (37 + 15 = 52)")
+        } finally {
+            reader.close()
+        }
+    }
 }

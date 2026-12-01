@@ -1,6 +1,7 @@
 package de.joelneumann.lojinha.ui.components.shopping
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import de.joelneumann.lojinha.ui.theme.*
 import de.joelneumann.lojinha.ui.utils.Formatting
 import de.joelneumann.lojinha.ui.utils.formModalKeys
 import de.joelneumann.lojinha.ui.utils.safeRequestFocus
+import kotlinx.coroutines.launch
 
 @Composable
 fun WeightInputDialog(
@@ -50,6 +52,7 @@ fun WeightInputDialog(
     scaleState: ScaleUiState? = null
 ) {
     val strings = I18n.current
+    val coroutineScope = rememberCoroutineScope()
     val weightFocusRequester = remember { FocusRequester() }
     var showWeightTooltip by remember { mutableStateOf(false) }
     val canSubmit = weightError == null && weightInput.isNotBlank()
@@ -111,6 +114,7 @@ fun WeightInputDialog(
             modifier = modifier
                 .width(420.dp)
                 .wrapContentHeight()
+                .focusable()
                 .formModalKeys(
                     onCancel = onDismiss,
                     onConfirm = { if (canSubmit) onSubmit() },
@@ -186,7 +190,10 @@ fun WeightInputDialog(
                         shape = RoundedCornerShape(12.dp),
                         trailingIcon = {
                             IconButton(
-                                onClick = { showWeightTooltip = !showWeightTooltip },
+                                onClick = {
+                                    showWeightTooltip = !showWeightTooltip
+                                    coroutineScope.launch { weightFocusRequester.safeRequestFocus() }
+                                },
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Surface(
@@ -301,6 +308,7 @@ fun WeightInputDialog(
                                 hasManualEdit = false
                                 lastAutoAppliedGrams = reading.grams
                                 onWeightInputChange(Formatting.formatWeightForInput(reading.grams))
+                                coroutineScope.launch { weightFocusRequester.safeRequestFocus() }
                             }
                         },
                         inputActiveLabel = if (!hasManualEdit) strings.scaleInputOnLabel else strings.scaleInputOffLabel,
