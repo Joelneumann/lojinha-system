@@ -1851,45 +1851,24 @@ class LojinhaAdminServer(
                     }
                 }
 
-                // 2c. Protected Buyer API Endpoints (Current-Week Veggie Round Only)
+                // 2c. Protected Buyer API Endpoints (Current-Week Veggie Round + Read-Only History)
                 route("/api/buyer") {
-                    post("/logout") {
-                        val token = call.request.cookies[BUYER_COOKIE_NAME]
-                        if (!token.isNullOrBlank()) {
-                            activeBuyerTokens.remove(hashToken(token))
-                        }
-                        call.clearSessionCookie(BUYER_COOKIE_NAME)
-                        call.respond(HttpStatusCode.OK)
-                    }
+                    fun sanitizeBuyerRound(round: VeggieOrderRound): VeggieOrderRound = round.copy(
+                        buyerPdfExportedAt = null,
+                        workerPdfExportedAt = null,
+                        transportFeeCents = 0L,
+                        transporterUserId = null
+                    )
 
-                    get("/veggie/state") {
-                        if (!call.checkBuyerAuth()) return@get
-                        val repo = resolveVeggieRepo() ?: return@get call.respond(BuyerVeggieRoundStateResponse())
-                        val activeRound = repo.getActiveOrLatestRound()
-                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
-                        val sanitizedRound = activeRound?.copy(
-                            buyerPdfExportedAt = null,
-                            workerPdfExportedAt = null,
-                            transportFeeCents = 0L,
-                            transporterUserId = null
-                        )
-                        if (activeRound == null || activeRound.status != VeggieRoundStatus.CLOSED) {
-                            call.respond(
-                                BuyerVeggieRoundStateResponse(
-                                    round = sanitizedRound,
-                                    items = emptyList(),
-                                    buyerOperationFeeCents = activeRound?.buyerOperationFeeCents ?: 0L,
-                                    ordersChangedSinceLastPdf = false
-                                )
-                            )
-                            return@get
-                        }
-
-                        val entries = repo.getEntriesForRound(activeRound.id)
-                        val productsById = repo.getAllVeggieProductsIncludingDeleted().associateBy { it.id }
-                        val unitTypesById = repo.getAllUnitTypes().associateBy { it.id }
-                        val settlementsByProductId = repo.getProductSettlementsForRound(activeRound.id).associateBy { it.veggieProductId }
-
+                    suspend fun buildBuyerRoundState(
+                        repo: VeggieOrderRepository,
+                        round: VeggieOrderRound,
+                        productsById: Map<String, VeggieProduct>,
+                        unitTypesById: Map<String, VeggieUnitType>,
+                        includeOrdersChangedFlag: Boolean
+                    ): BuyerVeggieRoundStateResponse {
+                        val entries = repo.getEntriesForRound(round.id)
+                        val settlementsByProductId = repo.getProductSettlementsForRound(round.id).associateBy { it.veggieProductId }
                         val rows = entries
                             .filter { it.orderedQuantityScaled > 0L || (it.actualQuantityScaled ?: 0L) > 0L }
                             .groupBy { it.veggieProductId }
@@ -1921,16 +1900,117 @@ class LojinhaAdminServer(
                             }
                             .sortedByAccentInsensitive { it.name }
 
-                        val ordersChangedSinceLastPdf = activeRound.isBuyerPortalPdfOutdated
+                        return BuyerVeggieRoundStateResponse(
+                            round = sanitizeBuyerRound(round),
+                            items = rows,
+                            buyerOperationFeeCents = round.buyerOperationFeeCents,
+                            ordersChangedSinceLastPdf = if (includeOrdersChangedFlag) round.isBuyerPortalPdfOutdated else false
+                        )
+                    }
 
+                    post("/logout") {
+                        val token = call.request.cookies[BUYER_COOKIE_NAME]
+                        if (!token.isNullOrBlank()) {
+                            activeBuyerTokens.remove(hashToken(token))
+                        }
+                        call.clearSessionCookie(BUYER_COOKIE_NAME)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    get("/veggie/state") {
+                        if (!call.checkBuyerAuth()) return@get
+                        val repo = resolveVeggieRepo() ?: return@get call.respond(BuyerVeggieRoundStateResponse())
+                        val activeRound = repo.getActiveOrLatestRound()
+                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
+                        val sanitizedRound = activeRound?.let(::sanitizeBuyerRound)
+                        if (activeRound == null || activeRound.status != VeggieRoundStatus.CLOSED) {
+                            call.respond(
+                                BuyerVeggieRoundStateResponse(
+                                    round = sanitizedRound,
+                                    items = emptyList(),
+                                    buyerOperationFeeCents = activeRound?.buyerOperationFeeCents ?: 0L,
+                                    ordersChangedSinceLastPdf = false
+                                )
+                            )
+                            return@get
+                        }
+
+                        val productsById = repo.getAllVeggieProductsIncludingDeleted().associateBy { it.id }
+                        val unitTypesById = repo.getAllUnitTypes().associateBy { it.id }
                         call.respond(
-                            BuyerVeggieRoundStateResponse(
-                                round = sanitizedRound,
-                                items = rows,
-                                buyerOperationFeeCents = activeRound.buyerOperationFeeCents,
-                                ordersChangedSinceLastPdf = ordersChangedSinceLastPdf
+                            buildBuyerRoundState(
+                                repo = repo,
+                                round = activeRound,
+                                productsById = productsById,
+                                unitTypesById = unitTypesById,
+                                includeOrdersChangedFlag = true
                             )
                         )
+                    }
+
+                    get("/veggie/history") {
+                        if (!call.checkBuyerAuth()) return@get
+                        val repo = resolveVeggieRepo() ?: return@get call.respond(BuyerVeggieHistoryResponse())
+                        val settledRounds = repo.getAllRounds()
+                            .filter { it.status == VeggieRoundStatus.SETTLED }
+                            .sortedByDescending { it.openedAt }
+                        if (settledRounds.isEmpty()) {
+                            call.respond(BuyerVeggieHistoryResponse())
+                            return@get
+                        }
+                        val productsById = repo.getAllVeggieProductsIncludingDeleted().associateBy { it.id }
+                        val unitTypesById = repo.getAllUnitTypes().associateBy { it.id }
+                        val historyItems = settledRounds.map { round ->
+                            buildBuyerRoundState(
+                                repo = repo,
+                                round = round,
+                                productsById = productsById,
+                                unitTypesById = unitTypesById,
+                                includeOrdersChangedFlag = false
+                            )
+                        }
+                        call.respond(BuyerVeggieHistoryResponse(rounds = historyItems))
+                    }
+
+                    get("/veggie/history/{roundId}/buyer-pdf") {
+                        if (!call.checkBuyerAuth()) return@get
+                        val repo = resolveVeggieRepo() ?: return@get call.respond(HttpStatusCode.ServiceUnavailable)
+                        val roundId = call.parameters["roundId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                        val round = repo.getRoundById(roundId)
+                        if (round == null) {
+                            call.respond(HttpStatusCode.NotFound, "Round not found")
+                            return@get
+                        }
+                        if (round.status != VeggieRoundStatus.SETTLED) {
+                            call.respond(HttpStatusCode.Conflict, "History PDF is only available for billed rounds")
+                            return@get
+                        }
+                        val entries = repo.getEntriesForRound(round.id)
+                        val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val settlements = repo.getProductSettlementsForRound(round.id).map {
+                            BuyerProductPriceDraft(
+                                productId = it.veggieProductId,
+                                marketUnitPriceCents = it.marketUnitPriceCents,
+                                totalSpentCents = it.totalSpentCents
+                            )
+                        }
+                        val language = call.parseLanguageParam()
+                        try {
+                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
+                                round = round,
+                                entries = entries,
+                                language = language,
+                                products = products,
+                                filledSettlements = settlements,
+                                filledBuyerOperationFeeCents = round.buyerOperationFeeCents
+                            )
+                            val isoWeek = IsoWeekUtils.fromEpochMillis(round.openedAt)
+                            val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
+                            call.respondPdf(pdfBytes, filename)
+                        } catch (e: Exception) {
+                            AppLogger.error("LojinhaAdminServer", "Failed to generate buyer history PDF: ${e.message}", e)
+                            call.respond(HttpStatusCode.InternalServerError, "Failed to generate buyer PDF")
+                        }
                     }
 
                     get("/veggie/round/buyer-pdf") {
@@ -1953,6 +2033,42 @@ class LojinhaAdminServer(
                             call.respondPdf(pdfBytes, filename)
                         } catch (e: Exception) {
                             AppLogger.error("LojinhaAdminServer", "Failed to generate buyer PDF: ${e.message}", e)
+                            call.respond(HttpStatusCode.InternalServerError, "Failed to generate buyer PDF")
+                        }
+                    }
+
+                    post("/veggie/round/buyer-pdf") {
+                        if (!call.checkBuyerAuth()) return@post
+                        val repo = resolveVeggieRepo() ?: return@post call.respond(HttpStatusCode.ServiceUnavailable)
+                        val req = call.receive<BuyerExportFilledPdfRequest>()
+                        val activeRound = repo.getActiveOrLatestRound()
+                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
+                        if (activeRound == null || activeRound.id != req.roundId || activeRound.status != VeggieRoundStatus.CLOSED) {
+                            call.respond(HttpStatusCode.Conflict, "Buyer PDF is only available when the current round is closed")
+                            return@post
+                        }
+                        val entries = repo.getEntriesForRound(activeRound.id)
+                        val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val language = call.parseLanguageParam()
+                        try {
+                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
+                                round = activeRound,
+                                entries = entries,
+                                language = language,
+                                products = products,
+                                filledSettlements = req.productSettlements.map {
+                                    it.copy(
+                                        marketUnitPriceCents = it.marketUnitPriceCents?.coerceAtLeast(0L),
+                                        totalSpentCents = it.totalSpentCents?.coerceAtLeast(0L)
+                                    )
+                                },
+                                filledBuyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L)
+                            )
+                            val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
+                            val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
+                            call.respondPdf(pdfBytes, filename)
+                        } catch (e: Exception) {
+                            AppLogger.error("LojinhaAdminServer", "Failed to generate filled buyer PDF: ${e.message}", e)
                             call.respond(HttpStatusCode.InternalServerError, "Failed to generate buyer PDF")
                         }
                     }

@@ -16,12 +16,15 @@ import kotlin.test.assertTrue
 class BuyerVeggieViewModelTest {
 
     private class FakeBuyerVeggieRepository(
-        var currentState: BuyerVeggieRoundStateResponse
+        var currentState: BuyerVeggieRoundStateResponse,
+        var historyResponse: BuyerVeggieHistoryResponse = BuyerVeggieHistoryResponse()
     ) : BuyerVeggieRepository {
         val dataChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         var lastSavedRequest: BuyerSaveDraftSettlementRequest? = null
 
         override suspend fun getRoundState(): BuyerVeggieRoundStateResponse = currentState
+
+        override suspend fun getRoundHistory(): BuyerVeggieHistoryResponse = historyResponse
 
         override suspend fun saveDraftSettlement(request: BuyerSaveDraftSettlementRequest): Boolean {
             lastSavedRequest = request
@@ -157,5 +160,51 @@ class BuyerVeggieViewModelTest {
         assertEquals(VeggieRoundStatus.OPEN, vm.roundState.value?.round?.status)
         assertFalse(vm.hasUnsavedChanges.value)
         assertTrue(vm.marketPrices.value.isEmpty())
+    }
+
+    @Test
+    fun buildFilledPdfRequestCapturesEnteredValuesAndHistoryLoadsSettledRounds() = runBlocking {
+        val settledRound1 = BuyerVeggieRoundStateResponse(
+            round = VeggieOrderRound(id = "h1", openedAt = 2000L, settledAt = 2500L, status = VeggieRoundStatus.SETTLED, buyerOperationFeeCents = 1000L),
+            items = listOf(
+                BuyerVeggieProductRowDto(
+                    productId = "p1",
+                    name = "Carrots",
+                    unitAbbreviation = "kg",
+                    totalOrderedScaled = 2000L,
+                    marketUnitPriceCents = 500L,
+                    totalSpentCents = 1000L
+                )
+            ),
+            buyerOperationFeeCents = 1000L
+        )
+        val repo = FakeBuyerVeggieRepository(
+            currentState = BuyerVeggieRoundStateResponse(
+                round = VeggieOrderRound(id = "r-cur", openedAt = 5000L, status = VeggieRoundStatus.CLOSED),
+                items = listOf(
+                    BuyerVeggieProductRowDto(
+                        productId = "p1",
+                        name = "Carrots",
+                        unitAbbreviation = "kg",
+                        totalOrderedScaled = 3000L
+                    )
+                )
+            ),
+            historyResponse = BuyerVeggieHistoryResponse(rounds = listOf(settledRound1))
+        )
+        val vm = BuyerVeggieViewModel(repo, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+
+        // History loaded & first settled round auto-selected
+        assertEquals(1, vm.historyRounds.value.size)
+        assertEquals("h1", vm.selectedHistoryRoundId.value)
+
+        // Enter values without saving -> buildFilledPdfRequest captures them
+        vm.updateMarketUnitPrice("p1", "6,50")
+        vm.updateBuyerFee("12,00")
+        val pdfReq = vm.buildFilledPdfRequest()
+        assertEquals("r-cur", pdfReq?.roundId)
+        assertEquals(1200L, pdfReq?.buyerOperationFeeCents)
+        assertEquals(650L, pdfReq?.productSettlements?.first()?.marketUnitPriceCents)
+        assertEquals(1950L, pdfReq?.productSettlements?.first()?.totalSpentCents)
     }
 }

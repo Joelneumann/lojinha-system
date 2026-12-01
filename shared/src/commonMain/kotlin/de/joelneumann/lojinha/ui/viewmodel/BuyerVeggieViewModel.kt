@@ -32,9 +32,22 @@ class BuyerVeggieViewModel(
 ) : ViewModel() {
     private val activeScope = coroutineScope ?: viewModelScope
     private var loadJob: Job? = null
+    private var historyLoadJob: Job? = null
 
     private val _roundState = MutableStateFlow<BuyerVeggieRoundStateResponse?>(null)
     val roundState: StateFlow<BuyerVeggieRoundStateResponse?> = _roundState.asStateFlow()
+
+    private val _historyRounds = MutableStateFlow<List<BuyerVeggieRoundStateResponse>>(emptyList())
+    val historyRounds: StateFlow<List<BuyerVeggieRoundStateResponse>> = _historyRounds.asStateFlow()
+
+    private val _isHistoryLoading = MutableStateFlow(false)
+    val isHistoryLoading: StateFlow<Boolean> = _isHistoryLoading.asStateFlow()
+
+    private val _selectedHistoryRoundId = MutableStateFlow<String?>(null)
+    val selectedHistoryRoundId: StateFlow<String?> = _selectedHistoryRoundId.asStateFlow()
+
+    private val _historySearchQuery = MutableStateFlow("")
+    val historySearchQuery: StateFlow<String> = _historySearchQuery.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -83,6 +96,7 @@ class BuyerVeggieViewModel(
 
     init {
         loadState(forceSyncDrafts = true)
+        loadHistory()
         activeScope.launch {
             repository.observeDataChanges().collect {
                 loadState(forceSyncDrafts = false)
@@ -92,6 +106,68 @@ class BuyerVeggieViewModel(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+    }
+
+    fun updateHistorySearchQuery(query: String) {
+        _historySearchQuery.value = query
+    }
+
+    fun selectHistoryRound(roundId: String?) {
+        _selectedHistoryRoundId.value = roundId
+    }
+
+    fun loadHistory() {
+        historyLoadJob?.cancel()
+        historyLoadJob = activeScope.launch {
+            val hadEmptyHistory = _historyRounds.value.isEmpty()
+            if (hadEmptyHistory) {
+                _isHistoryLoading.value = true
+            }
+            try {
+                val rounds = repository.getRoundHistory().rounds
+                _historyRounds.value = rounds
+                if (_isErrorFeedback.value && _feedbackMessage.value != null && hadEmptyHistory) {
+                    _feedbackMessage.value = null
+                    _isErrorFeedback.value = false
+                }
+                val currentSelection = _selectedHistoryRoundId.value
+                if (currentSelection == null || rounds.none { it.round?.id == currentSelection }) {
+                    _selectedHistoryRoundId.value = rounds.firstOrNull()?.round?.id
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (_historyRounds.value.isEmpty()) {
+                    reportError(e.message ?: "Failed to load round history")
+                }
+            } finally {
+                _isHistoryLoading.value = false
+            }
+        }
+    }
+
+    fun buildFilledPdfRequest(): BuyerExportFilledPdfRequest? {
+        val currentState = _roundState.value ?: return null
+        val round = currentState.round ?: return null
+        if (round.status != VeggieRoundStatus.CLOSED) return null
+        val rawFee = _buyerFeeInput.value
+        val feeCents = if (rawFee.isBlank()) 0L
+        else (AdminVeggieViewModel.parseBrlInputToCents(rawFee) ?: 0L).coerceAtLeast(0L)
+        val settlements = currentState.items.map { item ->
+            val priceInput = _marketPrices.value[item.productId].orEmpty()
+            val spentInput = _totalSpent.value[item.productId].orEmpty()
+            val unitPriceCents = if (priceInput.isBlank()) null else AdminVeggieViewModel.parseBrlInputToCents(priceInput)
+            val totalSpentCents = if (spentInput.isBlank()) null else AdminVeggieViewModel.parseBrlInputToCents(spentInput)
+            BuyerProductPriceDraft(
+                productId = item.productId,
+                marketUnitPriceCents = unitPriceCents,
+                totalSpentCents = totalSpentCents
+            )
+        }
+        return BuyerExportFilledPdfRequest(
+            roundId = round.id,
+            buyerOperationFeeCents = feeCents,
+            productSettlements = settlements
+        )
     }
 
     fun clearFeedback() {
@@ -129,6 +205,9 @@ class BuyerVeggieViewModel(
                     applyServerDrafts(newState)
                 } else {
                     mergeServerDraftsPreservingDirty(newState)
+                }
+                if (statusChanged && previousRound != null) {
+                    loadHistory()
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

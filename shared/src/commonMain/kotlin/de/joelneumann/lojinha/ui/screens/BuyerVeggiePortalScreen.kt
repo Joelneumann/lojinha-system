@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -43,10 +44,17 @@ import de.joelneumann.lojinha.ui.utils.rememberSelectAllOnFocusState
 import de.joelneumann.lojinha.ui.viewmodel.BuyerVeggieViewModel
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel
 
+private enum class BuyerPortalTab {
+    CURRENT_WEEK,
+    HISTORY
+}
+
 @Composable
 fun BuyerVeggiePortalScreen(
     viewModel: BuyerVeggieViewModel,
     onExportPdf: (Language) -> Unit,
+    onExportFilledPdf: (Language) -> Unit = {},
+    onExportHistoryPdf: (roundId: String, openedAt: Long, Language) -> Unit = { _, _, _ -> },
     onUnsavedChangesChanged: (Boolean) -> Unit,
     onLoggedOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -54,6 +62,10 @@ fun BuyerVeggiePortalScreen(
     val strings = I18n.current
     val currentLanguage = LanguageManager.currentLanguage
     val roundState by viewModel.roundState.collectAsState()
+    val historyRounds by viewModel.historyRounds.collectAsState()
+    val isHistoryLoading by viewModel.isHistoryLoading.collectAsState()
+    val selectedHistoryRoundId by viewModel.selectedHistoryRoundId.collectAsState()
+    val historySearchQuery by viewModel.historySearchQuery.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val isExportingPdf by viewModel.isExportingPdf.collectAsState()
@@ -65,8 +77,11 @@ fun BuyerVeggiePortalScreen(
     val feedbackMessage by viewModel.feedbackMessage.collectAsState()
     val isErrorFeedback by viewModel.isErrorFeedback.collectAsState()
 
+    var selectedTab by remember { mutableStateOf(BuyerPortalTab.CURRENT_WEEK) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var showLanguageMenu by remember { mutableStateOf(false) }
+    var showCompactExportMenu by remember { mutableStateOf(false) }
+    var showDesktopExportMenu by remember { mutableStateOf(false) }
 
     DisposableEffect(hasUnsavedChanges) {
         onUnsavedChangesChanged(hasUnsavedChanges)
@@ -201,7 +216,7 @@ fun BuyerVeggiePortalScreen(
                 }
             },
             bottomBar = {
-                if (isClosedRound && isCompact) {
+                if (selectedTab == BuyerPortalTab.CURRENT_WEEK && isClosedRound && isCompact) {
                     Surface(
                         color = SurfaceWhite,
                         shadowElevation = 8.dp,
@@ -215,15 +230,24 @@ fun BuyerVeggiePortalScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(
-                                onClick = { onExportPdf(currentLanguage) },
-                                enabled = !isExportingPdf,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.buyerExportPdfBtn, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            Box(modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = { showCompactExportMenu = true },
+                                    enabled = !isExportingPdf,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.buyerExportPdfBtn, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, modifier = Modifier.weight(1f, fill = false))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                BuyerExportPdfDropdownMenu(
+                                    expanded = showCompactExportMenu,
+                                    onDismissRequest = { showCompactExportMenu = false },
+                                    onExportBlank = { onExportPdf(currentLanguage) },
+                                    onExportFilled = { onExportFilledPdf(currentLanguage) }
+                                )
                             }
                             Button(
                                 onClick = {
@@ -246,13 +270,109 @@ fun BuyerVeggiePortalScreen(
                 }
             }
         ) { innerPadding ->
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.TopCenter
+                    .padding(innerPadding)
             ) {
-                if (isLoading && roundState == null) {
+                Surface(
+                    color = SurfaceWhite,
+                    border = BorderStroke(1.dp, DividerBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TabRow(
+                        selectedTabIndex = selectedTab.ordinal,
+                        containerColor = SurfaceWhite,
+                        contentColor = PrimaryNavy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Tab(
+                            selected = selectedTab == BuyerPortalTab.CURRENT_WEEK,
+                            onClick = { selectedTab = BuyerPortalTab.CURRENT_WEEK },
+                            text = {
+                                Text(
+                                    text = strings.buyerCurrentWeekTab,
+                                    fontWeight = if (selectedTab == BuyerPortalTab.CURRENT_WEEK) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            icon = { Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                        Tab(
+                            selected = selectedTab == BuyerPortalTab.HISTORY,
+                            onClick = {
+                                selectedTab = BuyerPortalTab.HISTORY
+                                viewModel.loadHistory()
+                            },
+                            text = {
+                                Text(
+                                    text = strings.buyerHistoryTab,
+                                    fontWeight = if (selectedTab == BuyerPortalTab.HISTORY) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            icon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                    }
+                }
+
+                feedbackMessage?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isCompact) 12.dp else 24.dp)
+                            .padding(top = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isErrorFeedback) ColorDangerCrimson.copy(alpha = 0.1f) else ColorSuccessEmerald.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, if (isErrorFeedback) ColorDangerCrimson else ColorSuccessEmerald),
+                            modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = msg,
+                                    color = if (isErrorFeedback) ColorDangerCrimson else ColorSuccessEmerald,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { viewModel.clearFeedback() }, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    if (selectedTab == BuyerPortalTab.HISTORY) {
+                        BuyerHistoryTabContent(
+                            historyRounds = historyRounds,
+                            isLoading = isHistoryLoading,
+                            selectedRoundId = selectedHistoryRoundId,
+                            searchQuery = historySearchQuery,
+                            isExportingPdf = isExportingPdf,
+                            isCompact = isCompact,
+                            onSelectRound = viewModel::selectHistoryRound,
+                            onSearchQueryChange = viewModel::updateHistorySearchQuery,
+                            onExportPdf = { roundId, openedAt ->
+                                onExportHistoryPdf(roundId, openedAt, currentLanguage)
+                            }
+                        )
+                    } else if (isLoading && roundState == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = PrimaryNavy)
                     }
@@ -295,15 +415,6 @@ fun BuyerVeggiePortalScreen(
                                     color = TextSecondaryMuted,
                                     textAlign = TextAlign.Center
                                 )
-                                feedbackMessage?.let { msg ->
-                                    Text(
-                                        text = msg,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isErrorFeedback) ColorDangerCrimson else ColorSuccessEmerald,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
                             }
                         }
                     }
@@ -322,33 +433,6 @@ fun BuyerVeggiePortalScreen(
                             .padding(horizontal = if (isCompact) 12.dp else 24.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Feedback banner
-                        feedbackMessage?.let { msg ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isErrorFeedback) ColorDangerCrimson.copy(alpha = 0.1f) else ColorSuccessEmerald.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, if (isErrorFeedback) ColorDangerCrimson else ColorSuccessEmerald),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = msg,
-                                        color = if (isErrorFeedback) ColorDangerCrimson else ColorSuccessEmerald,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(onClick = { viewModel.clearFeedback() }, modifier = Modifier.size(24.dp)) {
-                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-
                         // Outdated PDF warning banner
                         if (state.ordersChangedSinceLastPdf) {
                             Surface(
@@ -420,19 +504,29 @@ fun BuyerVeggiePortalScreen(
                                     )
 
                                     if (!isCompact) {
-                                        OutlinedButton(
-                                            onClick = { onExportPdf(currentLanguage) },
-                                            enabled = !isExportingPdf,
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.height(54.dp)
-                                        ) {
-                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(strings.buyerExportPdfBtn, fontWeight = FontWeight.Bold)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            AdminStatusBadge(
-                                                text = pdfStatusText,
-                                                type = pdfStatusType
+                                        Box {
+                                            OutlinedButton(
+                                                onClick = { showDesktopExportMenu = true },
+                                                enabled = !isExportingPdf,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.height(54.dp)
+                                            ) {
+                                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(strings.buyerExportPdfBtn, fontWeight = FontWeight.Bold)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                AdminStatusBadge(
+                                                    text = pdfStatusText,
+                                                    type = pdfStatusType
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            }
+                                            BuyerExportPdfDropdownMenu(
+                                                expanded = showDesktopExportMenu,
+                                                onDismissRequest = { showDesktopExportMenu = false },
+                                                onExportBlank = { onExportPdf(currentLanguage) },
+                                                onExportFilled = { onExportFilledPdf(currentLanguage) }
                                             )
                                         }
 
@@ -573,6 +667,7 @@ fun BuyerVeggiePortalScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -896,5 +991,396 @@ private fun BuyerPdfTotalsSummary(
             Text(strings.buyerGrandTotalLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
             Text(Formatting.formatBrl(grandTotalCents), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = AccentNavy)
         }
+    }
+}
+
+@Composable
+private fun BuyerHistoryTabContent(
+    historyRounds: List<BuyerVeggieRoundStateResponse>,
+    isLoading: Boolean,
+    selectedRoundId: String?,
+    searchQuery: String,
+    isExportingPdf: Boolean,
+    isCompact: Boolean,
+    onSelectRound: (String) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onExportPdf: (roundId: String, openedAt: Long) -> Unit
+) {
+    val strings = I18n.current
+    if (isLoading && historyRounds.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = PrimaryNavy)
+        }
+        return
+    }
+    if (historyRounds.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, DividerBorder),
+                shadowElevation = 2.dp,
+                modifier = Modifier.widthIn(max = 520.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = null,
+                        tint = PrimaryNavy,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = strings.buyerHistoryTab,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryNavy,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = strings.buyerHistoryEmpty,
+                        fontSize = 14.sp,
+                        color = TextSecondaryMuted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val selectedState = remember(historyRounds, selectedRoundId) {
+        historyRounds.firstOrNull { it.round?.id == selectedRoundId } ?: historyRounds.first()
+    }
+    val selectedRound = selectedState.round ?: return
+    val filteredItems = remember(selectedState.items, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) selectedState.items
+        else selectedState.items.filter { it.name.containsIgnoreAccents(q) }
+    }
+    val subtotalCents = remember(selectedState.items) {
+        selectedState.items.sumOf { item ->
+            VeggieSettlementCalculator.resolveAuthoritativeTotalSpent(
+                marketUnitPriceCents = item.marketUnitPriceCents,
+                totalSpentCents = item.totalSpentCents,
+                totalDeliveredQtyScaled = item.totalOrderedScaled
+            )
+        }
+    }
+    val buyerFeeCents = selectedState.buyerOperationFeeCents.coerceAtLeast(0L)
+    val grandTotalCents = subtotalCents + buyerFeeCents
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 960.dp)
+            .padding(horizontal = if (isCompact) 12.dp else 24.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Week Selector Chips
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(historyRounds, key = { it.round?.id ?: it.hashCode() }) { entry ->
+                val round = entry.round ?: return@items
+                val isoWeek = remember(round.openedAt) {
+                    IsoWeekUtils.fromEpochMillis(round.openedAt)
+                }
+                val isSelected = round.id == selectedRound.id
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectRound(round.id) },
+                    label = {
+                        Text(
+                            text = strings.weekOfYearLabel(isoWeek.weekOfYear, isoWeek.isoYear),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryNavy,
+                        selectedLabelColor = SurfaceWhite
+                    )
+                )
+            }
+        }
+
+        // Read-Only Info + Search + Export PDF
+        val selectedIsoWeek = remember(selectedRound.openedAt) {
+            IsoWeekUtils.fromEpochMillis(selectedRound.openedAt)
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = SurfaceWhite,
+            border = BorderStroke(1.dp, DividerBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = strings.weekOfYearLabel(selectedIsoWeek.weekOfYear, selectedIsoWeek.isoYear),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = PrimaryNavy
+                        )
+                        AdminStatusBadge(
+                            text = strings.roundStatusSettled,
+                            type = AdminBadgeType.NAVY
+                        )
+                    }
+                    AdminStatusBadge(
+                        text = strings.buyerHistoryReadOnlyBadge,
+                        type = AdminBadgeType.SUCCESS
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = { Text(strings.buyerSearchPlaceholder, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    OutlinedButton(
+                        onClick = { onExportPdf(selectedRound.id, selectedRound.openedAt) },
+                        enabled = !isExportingPdf,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(54.dp)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (!isCompact) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.buyerExportPdfBtn, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Read-Only Product List
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 8.dp)
+        ) {
+            items(filteredItems, key = { "${selectedRound.id}_${it.productId}" }) { item ->
+                BuyerHistoryProductCard(
+                    item = item,
+                    isCompact = isCompact
+                )
+            }
+        }
+
+        // Totals Summary Card
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = SurfaceWhite,
+            border = BorderStroke(1.dp, DividerBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = if (isCompact) Arrangement.Start else Arrangement.End
+            ) {
+                BuyerPdfTotalsSummary(
+                    subtotalCents = subtotalCents,
+                    buyerFeeCents = buyerFeeCents,
+                    grandTotalCents = grandTotalCents,
+                    modifier = if (isCompact) Modifier.fillMaxWidth() else Modifier.widthIn(min = 280.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuyerHistoryProductCard(
+    item: BuyerVeggieProductRowDto,
+    isCompact: Boolean
+) {
+    val strings = I18n.current
+    val currentLanguage = LanguageManager.currentLanguage
+    val decimalSep = Formatting.decimalSeparator(currentLanguage)
+    val orderedFormatted = remember(item.totalOrderedScaled, item.allowDecimals, decimalSep) {
+        VeggieQuantityScaling.formatScaledQuantity(item.totalOrderedScaled, item.allowDecimals, decimalSep)
+    }
+    val unitDisplay = if (item.isDualUnit) {
+        "${item.unitAbbreviation} (${item.deliveryUnitAbbreviation})"
+    } else {
+        item.unitAbbreviation
+    }
+    val unitPriceText = item.marketUnitPriceCents?.let { Formatting.formatBrl(it, currentLanguage) } ?: "-"
+    val resolvedTotalSpentCents = item.totalSpentCents
+        ?: item.marketUnitPriceCents?.let {
+            VeggieSettlementCalculator.calculateTotalSpentFromUnitPrice(it, item.totalOrderedScaled)
+        }
+    val totalSpentText = resolvedTotalSpentCents?.let { Formatting.formatBrl(it, currentLanguage) } ?: "-"
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, DividerBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (isCompact) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    VeggieProductImage(
+                        productId = item.productId,
+                        imageFileName = item.imageFileName,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.name,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = PrimaryNavy,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${strings.buyerTotalOrderedLabel}: $orderedFormatted $unitDisplay",
+                            fontSize = 13.sp,
+                            color = AccentNavy,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(strings.buyerMarketUnitPriceLabel, fontSize = 11.sp, color = TextSecondaryMuted)
+                        Text(unitPriceText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryNavy)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(strings.buyerTotalSpentLabel, fontSize = 11.sp, color = TextSecondaryMuted)
+                        Text(totalSpentText, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                VeggieProductImage(
+                    productId = item.productId,
+                    imageFileName = item.imageFileName,
+                    modifier = Modifier.size(44.dp)
+                )
+                Column(modifier = Modifier.weight(1.4f)) {
+                    Text(
+                        text = item.name,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = PrimaryNavy,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${strings.buyerTotalOrderedLabel}: $orderedFormatted $unitDisplay",
+                        fontSize = 13.sp,
+                        color = AccentNavy,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(strings.buyerMarketUnitPriceLabel, fontSize = 11.sp, color = TextSecondaryMuted)
+                    Text(unitPriceText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryNavy)
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(strings.buyerTotalSpentLabel, fontSize = 11.sp, color = TextSecondaryMuted)
+                    Text(totalSpentText, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuyerExportPdfDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onExportBlank: () -> Unit,
+    onExportFilled: () -> Unit
+) {
+    val strings = I18n.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest
+    ) {
+        DropdownMenuItem(
+            text = { Text(strings.buyerExportBlankPdfOption) },
+            leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            onClick = {
+                onDismissRequest()
+                onExportBlank()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(strings.buyerExportFilledPdfOption) },
+            leadingIcon = { Icon(Icons.Default.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            onClick = {
+                onDismissRequest()
+                onExportFilled()
+            }
+        )
     }
 }

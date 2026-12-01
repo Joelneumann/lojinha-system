@@ -150,5 +150,17 @@ data class BuyerSaveDraftSettlementRequest(
     val productSettlements: List<BuyerProductPriceDraft> = emptyList()
 )
 
+@Serializable
+data class BuyerExportFilledPdfRequest(
+    val roundId: String,
+    val buyerOperationFeeCents: Long = 0L,
+    val productSettlements: List<BuyerProductPriceDraft> = emptyList()
+)
+
+@Serializable
+data class BuyerVeggieHistoryResponse(
+    val rounds: List<BuyerVeggieRoundStateResponse> = emptyList()
+)
+
 
 
