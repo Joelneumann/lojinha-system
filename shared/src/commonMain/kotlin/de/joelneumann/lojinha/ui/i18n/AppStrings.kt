@@ -1033,6 +1033,12 @@ interface AppStrings {
     val adminPriceMismatchEffectiveFromTotal: String
     fun buyerPriceMismatchExpected(qty: String, unit: String, unitPrice: String, expectedTotal: String): String
     fun effectiveUnitPriceShort(formattedPrice: String, unit: String): String
+    val buyerExportBlankPdfOption: String
+    val buyerExportFilledPdfOption: String
+    val buyerCurrentWeekTab: String
+    val buyerHistoryTab: String
+    val buyerHistoryEmpty: String
+    val buyerHistoryReadOnlyBadge: String
 
     // Serial Scale (Prix 3 Plus)
     val scaleSectionTitle: String

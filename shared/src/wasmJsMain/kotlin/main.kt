@@ -316,6 +316,58 @@ fun main() {
                                         }
                                     )
                                 },
+                                onExportFilledPdf = { lang ->
+                                    if (buyerViewModel.isExportingPdf.value) return@BuyerVeggiePortalScreen
+                                    val request = buyerViewModel.buildFilledPdfRequest() ?: return@BuyerVeggiePortalScreen
+                                    buyerViewModel.setIsExportingPdf(true)
+                                    val activeRound = buyerViewModel.roundState.value?.round
+                                    val isoWeek = de.joelneumann.lojinha.ui.utils.IsoWeekUtils.fromEpochMillis(
+                                        activeRound?.openedAt ?: de.joelneumann.lojinha.ui.utils.currentTimeMillis()
+                                    )
+                                    val fallback = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, lang)
+                                    val jsonBody = draftJson.encodeToString(
+                                        de.joelneumann.lojinha.domain.model.BuyerExportFilledPdfRequest.serializer(),
+                                        request
+                                    )
+                                    jsDownloadFileRequest(
+                                        url = buyerNetworkClient.resolveUrl("/api/buyer/veggie/round/buyer-pdf?lang=${lang.code}"),
+                                        method = "POST",
+                                        jsonBody = jsonBody,
+                                        fallbackFilename = fallback,
+                                        onSuccess = {
+                                            buyerViewModel.setIsExportingPdf(false)
+                                        },
+                                        onError = { err ->
+                                            buyerViewModel.setIsExportingPdf(false)
+                                            if (err.contains("401")) {
+                                                buyerNetworkClient.notifyUnauthorized()
+                                            } else {
+                                                buyerViewModel.reportError(err)
+                                            }
+                                        }
+                                    )
+                                },
+                                onExportHistoryPdf = { roundId, openedAt, lang ->
+                                    if (buyerViewModel.isExportingPdf.value) return@BuyerVeggiePortalScreen
+                                    buyerViewModel.setIsExportingPdf(true)
+                                    val isoWeek = de.joelneumann.lojinha.ui.utils.IsoWeekUtils.fromEpochMillis(openedAt)
+                                    val fallback = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, lang)
+                                    jsDownloadFile(
+                                        url = buyerNetworkClient.resolveUrl("/api/buyer/veggie/history/$roundId/buyer-pdf?lang=${lang.code}"),
+                                        fallbackFilename = fallback,
+                                        onSuccess = {
+                                            buyerViewModel.setIsExportingPdf(false)
+                                        },
+                                        onError = { err ->
+                                            buyerViewModel.setIsExportingPdf(false)
+                                            if (err.contains("401")) {
+                                                buyerNetworkClient.notifyUnauthorized()
+                                            } else {
+                                                buyerViewModel.reportError(err)
+                                            }
+                                        }
+                                    )
+                                },
                                 onUnsavedChangesChanged = { hasUnsaved ->
                                     setBrowserBeforeUnloadWarning(hasUnsaved)
                                 },
@@ -736,11 +788,16 @@ private fun KioskOfflineBlockingOverlay(onRetryClick: () -> Unit) {
 private external fun jsRedirectToLogin(showAdminRestartNotice: Boolean)
 
 @JsFun("""
-(url, fallbackFilename, onSuccess, onError) => {
-    fetch(url, {
-        method: 'GET',
+(url, method, jsonBody, fallbackFilename, onSuccess, onError) => {
+    const options = {
+        method: method,
         credentials: 'same-origin'
-    }).then(async (res) => {
+    };
+    if (jsonBody !== null && jsonBody !== undefined) {
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = jsonBody;
+    }
+    fetch(url, options).then(async (res) => {
         if (!res.ok) {
             throw new Error('HTTP ' + res.status);
         }
@@ -765,11 +822,27 @@ private external fun jsRedirectToLogin(showAdminRestartNotice: Boolean)
     });
 }
 """)
-private external fun jsDownloadFile(
+private external fun jsDownloadFileRequest(
+    url: String,
+    method: String,
+    jsonBody: String?,
+    fallbackFilename: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+)
+
+private fun jsDownloadFile(
     url: String,
     fallbackFilename: String,
     onSuccess: () -> Unit,
     onError: (String) -> Unit
+) = jsDownloadFileRequest(
+    url = url,
+    method = "GET",
+    jsonBody = null,
+    fallbackFilename = fallbackFilename,
+    onSuccess = onSuccess,
+    onError = onError
 )
 
 @JsFun("""

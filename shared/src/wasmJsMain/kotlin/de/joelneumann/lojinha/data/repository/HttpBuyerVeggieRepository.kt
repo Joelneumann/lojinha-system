@@ -1,6 +1,7 @@
 package de.joelneumann.lojinha.data.repository
 
 import de.joelneumann.lojinha.domain.model.BuyerSaveDraftSettlementRequest
+import de.joelneumann.lojinha.domain.model.BuyerVeggieHistoryResponse
 import de.joelneumann.lojinha.domain.model.BuyerVeggieRoundStateResponse
 import de.joelneumann.lojinha.domain.model.SessionStatusResponse
 import de.joelneumann.lojinha.domain.repository.BuyerVeggieRepository
@@ -125,6 +126,23 @@ class HttpBuyerVeggieRepository(
             val response = client.httpClient.get(client.resolveUrl("/api/buyer/veggie/state"))
             if (!response.status.isSuccess()) {
                 error("Failed to fetch buyer veggie state: ${response.status}")
+            }
+            KioskConnectionMonitor.reportServerReachable()
+            response.body()
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (e !is IllegalStateException) {
+                KioskConnectionMonitor.reportNetworkFailure(client.baseUrl)
+            }
+            throw e
+        }
+    }
+
+    override suspend fun getRoundHistory(): BuyerVeggieHistoryResponse {
+        return try {
+            val response = client.httpClient.get(client.resolveUrl("/api/buyer/veggie/history"))
+            if (!response.status.isSuccess()) {
+                error("Failed to fetch buyer veggie history: ${response.status}")
             }
             KioskConnectionMonitor.reportServerReachable()
             response.body()
