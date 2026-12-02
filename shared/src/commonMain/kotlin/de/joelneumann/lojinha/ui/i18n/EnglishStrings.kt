@@ -1146,10 +1146,27 @@ object EnglishStrings : AppStrings {
     override val diningHallMasterAddSingleBtn = "+ Add"
     override val diningHallMasterDefaultQtyPlaceholder = "Default Qty"
     override val diningHallMasterImportCsvBtn = "Import CSV"
+    override val diningHallMasterExportCsvBtn = "Export CSV"
     override fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int) =
         "Imported $imported items ($skipped skipped)"
     override val diningHallMasterEmptyTitle = "Master List is empty"
     override val diningHallMasterEmptyHint = "Add recurring Lojinha products or custom items above, or import a CSV."
+    override val diningHallManageCategoriesBtn = "Categories"
+    override val diningHallManageCategoriesTitle = "Manage Categories (Sections)"
+    override val diningHallNewCategoryPlaceholder = "New category name"
+    override val diningHallAddCategoryBtn = "Add"
+    override val diningHallNoCategoriesHint = "No categories configured yet. Add sections like Cleaning, Groceries, Butcher..."
+    override val diningHallDeleteCategoryTitle = "Delete Category"
+    override fun diningHallDeleteCategoryMsg(categoryName: String) =
+        "Are you sure you want to delete the category \"$categoryName\"?"
+    override fun diningHallDeleteCategoryInUseWarning(categoryName: String, count: Int) =
+        "Warning: \"$categoryName\" is currently used by $count item(s). Deleting it will make those items uncategorized."
+    override val diningHallEditMasterItemTitle = "Edit Master List Item"
+    override val diningHallMasterItemNameLabel = "Item Name"
+    override val diningHallMasterItemCategoryLabel = "Category"
+    override val diningHallMasterItemEstPriceLabel = "Estimated Price (R$)"
+    override fun diningHallDeleteSelectedBtn(count: Int) = "Delete Selected ($count)"
+    override fun diningHallDeleteSelectedMsg(count: Int) = "Delete the $count selected item(s) from the shopping list?"
 }
 
 

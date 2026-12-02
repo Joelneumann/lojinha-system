@@ -1146,10 +1146,27 @@ object GermanStrings : AppStrings {
     override val diningHallMasterAddSingleBtn = "+ Hinzufügen"
     override val diningHallMasterDefaultQtyPlaceholder = "Standardmenge"
     override val diningHallMasterImportCsvBtn = "CSV importieren"
+    override val diningHallMasterExportCsvBtn = "CSV exportieren"
     override fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int) =
         "$imported Einträge importiert ($skipped übersprungen)"
     override val diningHallMasterEmptyTitle = "Masterliste ist leer"
     override val diningHallMasterEmptyHint = "Fügen Sie oben Lojinha-Produkte oder eigene Artikel hinzu, oder importieren Sie eine CSV."
+    override val diningHallManageCategoriesBtn = "Kategorien"
+    override val diningHallManageCategoriesTitle = "Kategorien (Bereiche) verwalten"
+    override val diningHallNewCategoryPlaceholder = "Neuer Kategoriename"
+    override val diningHallAddCategoryBtn = "Hinzufügen"
+    override val diningHallNoCategoriesHint = "Noch keine Kategorien konfiguriert. Fügen Sie Bereiche wie Reinigung, Lebensmittel, Metzgerei hinzu..."
+    override val diningHallDeleteCategoryTitle = "Kategorie löschen"
+    override fun diningHallDeleteCategoryMsg(categoryName: String) =
+        "Möchten Sie die Kategorie \"$categoryName\" wirklich löschen?"
+    override fun diningHallDeleteCategoryInUseWarning(categoryName: String, count: Int) =
+        "Achtung: \"$categoryName\" wird derzeit von $count Artikel(n) verwendet. Beim Löschen werden diese Artikel uncategorisiert."
+    override val diningHallEditMasterItemTitle = "Masterlisten-Artikel bearbeiten"
+    override val diningHallMasterItemNameLabel = "Artikelname"
+    override val diningHallMasterItemCategoryLabel = "Kategorie"
+    override val diningHallMasterItemEstPriceLabel = "Geschätzter Preis (R$)"
+    override fun diningHallDeleteSelectedBtn(count: Int) = "Ausgewählte ($count) löschen"
+    override fun diningHallDeleteSelectedMsg(count: Int) = "Möchten Sie die $count ausgewählten Einträge aus der Einkaufsliste löschen?"
 }
 
 

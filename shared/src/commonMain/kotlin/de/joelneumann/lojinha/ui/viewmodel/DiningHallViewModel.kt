@@ -2,6 +2,7 @@ package de.joelneumann.lojinha.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.joelneumann.lojinha.domain.model.DiningHallCategory
 import de.joelneumann.lojinha.domain.model.DiningHallCsvImportResponse
 import de.joelneumann.lojinha.domain.model.DiningHallMasterItem
 import de.joelneumann.lojinha.domain.model.DiningHallMasterSelection
@@ -10,11 +11,13 @@ import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.ui.i18n.I18n
+import de.joelneumann.lojinha.ui.utils.containsIgnoreAccents
 import de.joelneumann.lojinha.ui.utils.currentTimeMillis
 import de.joelneumann.lojinha.ui.utils.filterAndRankProducts
 import de.joelneumann.lojinha.ui.utils.generateUuid
 import de.joelneumann.lojinha.ui.utils.sortedByAccentInsensitive
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
+import de.joelneumann.lojinha.ui.viewmodel.admin.ShoppingListModalRequest
 import de.joelneumann.lojinha.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,12 @@ enum class DiningHallPortalTab {
     SHOPPING_LIST,
     MASTER_LIST
 }
+
+data class DiningHallQuantityRequest(
+    val modalRequest: ShoppingListModalRequest,
+    val category: String? = null,
+    val estimatedPriceCents: Long? = null
+)
 
 class DiningHallViewModel(
     private val onFetchState: suspend () -> DiningHallStateResponse,
@@ -39,7 +48,11 @@ class DiningHallViewModel(
     private val onReorderMasterItems: suspend (List<DiningHallMasterItem>) -> Unit,
     private val onDeleteMasterItem: suspend (String) -> Unit,
     private val onAddFromMaster: suspend (List<DiningHallMasterSelection>) -> Unit,
-    private val onImportMasterCsv: suspend (String) -> DiningHallCsvImportResponse
+    private val onImportMasterCsv: suspend (String) -> DiningHallCsvImportResponse,
+    private val onAddCategory: suspend (DiningHallCategory) -> Unit = {},
+    private val onRenameCategory: suspend (DiningHallCategory) -> Unit = {},
+    private val onReorderCategories: suspend (List<DiningHallCategory>) -> Unit = {},
+    private val onDeleteCategory: suspend (String) -> Unit = {}
 ) : ViewModel() {
 
     private val _activeTab = MutableStateFlow(DiningHallPortalTab.SHOPPING_LIST)
@@ -50,6 +63,9 @@ class DiningHallViewModel(
 
     private val _masterItems = MutableStateFlow<List<DiningHallMasterItem>>(emptyList())
     val masterItems: StateFlow<List<DiningHallMasterItem>> = _masterItems.asStateFlow()
+
+    private val _categories = MutableStateFlow<List<DiningHallCategory>>(emptyList())
+    val categories: StateFlow<List<DiningHallCategory>> = _categories.asStateFlow()
 
     private val _products = MutableStateFlow<List<Product>>(emptyList())
     val products: StateFlow<List<Product>> = _products.asStateFlow()
@@ -65,6 +81,12 @@ class DiningHallViewModel(
 
     private val _selectedMasterIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedMasterIds: StateFlow<Set<String>> = _selectedMasterIds.asStateFlow()
+
+    private val _selectedShoppingIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedShoppingIds: StateFlow<Set<String>> = _selectedShoppingIds.asStateFlow()
+
+    private val _pendingQuantityRequest = MutableStateFlow<DiningHallQuantityRequest?>(null)
+    val pendingQuantityRequest: StateFlow<DiningHallQuantityRequest?> = _pendingQuantityRequest.asStateFlow()
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -86,6 +108,7 @@ class DiningHallViewModel(
                 val state = onFetchState()
                 _shoppingItems.value = state.shoppingItems.sortedWith(compareBy<ShoppingListItem> { it.sortOrder }.thenBy { it.createdAt })
                 _masterItems.value = state.masterItems.sortedWith(compareBy<DiningHallMasterItem> { it.sortOrder }.thenBy { it.createdAt })
+                _categories.value = state.categories.sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
                 _productsById.value = state.products.associateBy { it.id }
                 _products.value = state.products.filter { it.isActive }.sortedByAccentInsensitive { it.name }
             } catch (e: CancellationException) {
@@ -111,8 +134,79 @@ class DiningHallViewModel(
         _selectedCategoryFilter.value = category
     }
 
+    fun requestAddToShoppingList(
+        name: String,
+        product: Product?,
+        category: String? = null,
+        estimatedPriceCents: Long? = null
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        val existing = if (product != null) {
+            _shoppingItems.value.find { it.productId == product.id }
+                ?: _shoppingItems.value.find { it.name.equals(product.name, ignoreCase = true) }
+        } else {
+            _shoppingItems.value.find { it.productId == null && it.name.equals(cleanName, ignoreCase = true) }
+        }
+        _pendingQuantityRequest.value = DiningHallQuantityRequest(
+            modalRequest = ShoppingListModalRequest(
+                product = product,
+                customName = product?.name ?: cleanName,
+                sourceNoteId = null,
+                existingItem = existing
+            ),
+            category = category?.trim()?.ifBlank { null },
+            estimatedPriceCents = estimatedPriceCents
+        )
+    }
+
+    fun dismissQuantityRequest() {
+        _pendingQuantityRequest.value = null
+    }
+
+    fun confirmQuantityRequest(
+        name: String,
+        rawQuantity: String,
+        categoryOverride: String? = null,
+        useCategoryOverride: Boolean = false
+    ): Boolean {
+        val req = _pendingQuantityRequest.value ?: return false
+        val effectiveCategory = if (useCategoryOverride) categoryOverride else req.category
+        val ok = addShoppingItem(
+            name = name,
+            rawQuantity = rawQuantity,
+            product = req.modalRequest.product,
+            category = effectiveCategory,
+            estimatedPriceCents = req.estimatedPriceCents
+        )
+        if (ok) {
+            _pendingQuantityRequest.value = null
+        }
+        return ok
+    }
+
+    fun countItemsUsingCategory(categoryName: String): Int {
+        val clean = categoryName.trim()
+        if (clean.isBlank()) return 0
+        val masterCount = _masterItems.value.count { it.category?.trim().equals(clean, ignoreCase = true) }
+        val shoppingCount = _shoppingItems.value.count { it.category?.trim().equals(clean, ignoreCase = true) }
+        return masterCount + shoppingCount
+    }
+
     fun getMatchingProducts(query: String): List<Product> {
         return _products.value.filterAndRankProducts(query).take(8)
+    }
+
+    fun getMatchingMasterItems(query: String): List<DiningHallMasterItem> {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return emptyList()
+        return _masterItems.value
+            .filter { it.name.containsIgnoreAccents(trimmed) }
+            .sortedWith(
+                compareByDescending<DiningHallMasterItem> { it.name.startsWith(trimmed, ignoreCase = true) }
+                    .thenBy { it.name.lowercase() }
+            )
+            .take(8)
     }
 
     fun addShoppingItem(
@@ -254,6 +348,7 @@ class DiningHallViewModel(
     fun deleteShoppingItem(id: String) {
         val previous = _shoppingItems.value
         _shoppingItems.value = previous.filter { it.id != id }
+        _selectedShoppingIds.value = _selectedShoppingIds.value - id
         viewModelScope.launch {
             try {
                 onDeleteShoppingItem(id)
@@ -262,6 +357,79 @@ class DiningHallViewModel(
             } catch (e: Exception) {
                 AppLogger.error(TAG, "Failed to delete shopping item: ${e.message}", e)
                 _shoppingItems.value = previous
+                _errorMessage.value = e.message
+            }
+        }
+    }
+
+    fun toggleShoppingSelection(id: String) {
+        val current = _selectedShoppingIds.value
+        _selectedShoppingIds.value = if (id in current) current - id else current + id
+    }
+
+    fun selectAllVisibleShopping(visibleIds: List<String>) {
+        val current = _selectedShoppingIds.value
+        val allSelected = visibleIds.isNotEmpty() && visibleIds.all { it in current }
+        _selectedShoppingIds.value = if (allSelected) {
+            current - visibleIds.toSet()
+        } else {
+            current + visibleIds
+        }
+    }
+
+    fun deleteSelectedShoppingItems() {
+        val idsToDelete = _selectedShoppingIds.value
+        if (idsToDelete.isEmpty()) return
+        val previous = _shoppingItems.value
+        _shoppingItems.value = previous.filter { it.id !in idsToDelete }
+        _selectedShoppingIds.value = emptySet()
+        viewModelScope.launch {
+            try {
+                for (id in idsToDelete) {
+                    onDeleteShoppingItem(id)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.error(TAG, "Failed to delete selected shopping items: ${e.message}", e)
+                _shoppingItems.value = previous
+                _errorMessage.value = e.message
+            }
+        }
+    }
+
+    fun toggleMasterSelection(id: String) {
+        val current = _selectedMasterIds.value
+        _selectedMasterIds.value = if (id in current) current - id else current + id
+    }
+
+    fun selectAllVisibleMaster(visibleIds: List<String>) {
+        val current = _selectedMasterIds.value
+        val allSelected = visibleIds.isNotEmpty() && visibleIds.all { it in current }
+        _selectedMasterIds.value = if (allSelected) {
+            current - visibleIds.toSet()
+        } else {
+            current + visibleIds
+        }
+    }
+
+    fun addSelectedMasterWithQtyOne() {
+        val selectedIds = _selectedMasterIds.value
+        if (selectedIds.isEmpty()) return
+        val selections = _masterItems.value
+            .filter { it.id in selectedIds }
+            .map { item -> DiningHallMasterSelection(masterItemId = item.id, quantity = "1") }
+        if (selections.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                onAddFromMaster(selections)
+                _selectedMasterIds.value = emptySet()
+                refreshQuietly()
+                _statusMessage.value = I18n.get().shoppingListAddedToast("${selections.size}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.error(TAG, "Failed to add selected master items: ${e.message}", e)
                 _errorMessage.value = e.message
             }
         }
@@ -392,7 +560,6 @@ class DiningHallViewModel(
     fun deleteMasterItem(id: String) {
         val previous = _masterItems.value
         _masterItems.value = previous.filter { it.id != id }
-        _selectedMasterIds.value = _selectedMasterIds.value - id
         viewModelScope.launch {
             try {
                 onDeleteMasterItem(id)
@@ -401,69 +568,6 @@ class DiningHallViewModel(
             } catch (e: Exception) {
                 AppLogger.error(TAG, "Failed to delete master item: ${e.message}", e)
                 _masterItems.value = previous
-                _errorMessage.value = e.message
-            }
-        }
-    }
-
-    fun toggleMasterSelection(id: String) {
-        val current = _selectedMasterIds.value
-        _selectedMasterIds.value = if (id in current) current - id else current + id
-    }
-
-    fun selectAllVisibleMaster(visibleIds: List<String>) {
-        val current = _selectedMasterIds.value
-        val allSelected = visibleIds.isNotEmpty() && visibleIds.all { it in current }
-        _selectedMasterIds.value = if (allSelected) {
-            current - visibleIds.toSet()
-        } else {
-            current + visibleIds
-        }
-    }
-
-    fun addSingleMasterToShoppingList(masterItem: DiningHallMasterItem, quantityOverride: String? = null) {
-        addBatchMasterToShoppingList(
-            listOf(
-                DiningHallMasterSelection(
-                    masterItemId = masterItem.id,
-                    quantity = quantityOverride?.trim()?.ifBlank { null } ?: masterItem.defaultQuantity
-                )
-            ),
-            clearSelection = false
-        )
-    }
-
-    fun addSelectedMasterToShoppingList(quantityOverrides: Map<String, String> = emptyMap()) {
-        val selectedIds = _selectedMasterIds.value
-        if (selectedIds.isEmpty()) return
-        val selections = _masterItems.value
-            .filter { it.id in selectedIds }
-            .map { item ->
-                DiningHallMasterSelection(
-                    masterItemId = item.id,
-                    quantity = quantityOverrides[item.id]?.trim()?.ifBlank { null } ?: item.defaultQuantity
-                )
-            }
-        addBatchMasterToShoppingList(selections, clearSelection = true)
-    }
-
-    private fun addBatchMasterToShoppingList(
-        selections: List<DiningHallMasterSelection>,
-        clearSelection: Boolean
-    ) {
-        if (selections.isEmpty()) return
-        viewModelScope.launch {
-            try {
-                onAddFromMaster(selections)
-                if (clearSelection) {
-                    _selectedMasterIds.value = emptySet()
-                }
-                refreshQuietly()
-                _statusMessage.value = I18n.get().shoppingListAddedToast("${selections.size}")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.error(TAG, "Failed to add from master list: ${e.message}", e)
                 _errorMessage.value = e.message
             }
         }
@@ -480,6 +584,102 @@ class DiningHallViewModel(
                 throw e
             } catch (e: Exception) {
                 AppLogger.error(TAG, "Failed to import master CSV: ${e.message}", e)
+                _errorMessage.value = e.message
+            }
+        }
+    }
+
+    fun addCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        if (_categories.value.any { it.name.equals(clean, ignoreCase = true) }) return
+        val newCat = DiningHallCategory(
+            id = generateUuid(),
+            name = clean,
+            sortOrder = (_categories.value.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+            createdAt = currentTimeMillis()
+        )
+        val previous = _categories.value
+        _categories.value = previous + newCat
+        viewModelScope.launch {
+            try {
+                onAddCategory(newCat)
+                refreshQuietly()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _categories.value = previous
+                _errorMessage.value = e.message
+            }
+        }
+    }
+
+    fun renameCategory(id: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isBlank()) return
+        val current = _categories.value.find { it.id == id } ?: return
+        if (current.name == clean) return
+        if (_categories.value.any { it.id != id && it.name.equals(clean, ignoreCase = true) }) return
+        val updated = current.copy(name = clean)
+        val previousCats = _categories.value
+        val previousMaster = _masterItems.value
+        val previousShopping = _shoppingItems.value
+        _categories.value = previousCats.map { if (it.id == id) updated else it }
+        _masterItems.value = previousMaster.map { if (it.category.equals(current.name, ignoreCase = true)) it.copy(category = clean) else it }
+        _shoppingItems.value = previousShopping.map { if (it.category.equals(current.name, ignoreCase = true)) it.copy(category = clean) else it }
+        viewModelScope.launch {
+            try {
+                onRenameCategory(updated)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _categories.value = previousCats
+                _masterItems.value = previousMaster
+                _shoppingItems.value = previousShopping
+                _errorMessage.value = e.message
+            }
+        }
+    }
+
+    fun moveCategory(id: String, delta: Int) {
+        val current = _categories.value.toMutableList()
+        val fromIdx = current.indexOfFirst { it.id == id }
+        val toIdx = fromIdx + delta
+        if (fromIdx !in current.indices || toIdx !in current.indices) return
+        val moved = current.removeAt(fromIdx)
+        current.add(toIdx, moved)
+        val reindexed = current.mapIndexed { idx, cat -> cat.copy(sortOrder = idx) }
+        val previous = _categories.value
+        _categories.value = reindexed
+        viewModelScope.launch {
+            try {
+                onReorderCategories(reindexed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _categories.value = previous
+                _errorMessage.value = e.message
+            }
+        }
+    }
+
+    fun deleteCategory(id: String) {
+        val target = _categories.value.find { it.id == id } ?: return
+        val previousCats = _categories.value
+        val previousMaster = _masterItems.value
+        val previousShopping = _shoppingItems.value
+        _categories.value = previousCats.filter { it.id != id }
+        _masterItems.value = previousMaster.map { if (it.category.equals(target.name, ignoreCase = true)) it.copy(category = null) else it }
+        _shoppingItems.value = previousShopping.map { if (it.category.equals(target.name, ignoreCase = true)) it.copy(category = null) else it }
+        viewModelScope.launch {
+            try {
+                onDeleteCategory(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _categories.value = previousCats
+                _masterItems.value = previousMaster
+                _shoppingItems.value = previousShopping
                 _errorMessage.value = e.message
             }
         }
@@ -502,6 +702,7 @@ class DiningHallViewModel(
             val state = onFetchState()
             _shoppingItems.value = state.shoppingItems.sortedWith(compareBy<ShoppingListItem> { it.sortOrder }.thenBy { it.createdAt })
             _masterItems.value = state.masterItems.sortedWith(compareBy<DiningHallMasterItem> { it.sortOrder }.thenBy { it.createdAt })
+            _categories.value = state.categories.sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
             _productsById.value = state.products.associateBy { it.id }
             _products.value = state.products.filter { it.isActive }.sortedByAccentInsensitive { it.name }
         } catch (e: CancellationException) {

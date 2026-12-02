@@ -50,7 +50,6 @@ import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
-import de.joelneumann.lojinha.domain.service.ShoppingListPriceEstimator
 import de.joelneumann.lojinha.ui.components.admin.AdminCountPill
 import de.joelneumann.lojinha.ui.components.admin.shoppinglist.ShoppingListExportApprovalDialog
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
@@ -91,9 +90,6 @@ fun AdminShoppingListTabScreen(
     }
     val lojinhaCount = remember(items) { items.count { it.source == ShoppingListSource.LOJINHA } }
     val diningHallCount = remember(items) { items.count { it.source == ShoppingListSource.DINING_HALL } }
-    val estimatedTotalCents = remember(filteredItems, productsById) {
-        ShoppingListPriceEstimator.estimateTotalCents(filteredItems, productsById)
-    }
     val showExportApprovalDialog by viewModel.showExportApprovalDialog.collectAsState()
     val exportResultPath by viewModel.exportResultPath.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
@@ -371,21 +367,6 @@ fun AdminShoppingListTabScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
-                    }
-                }
-                if (estimatedTotalCents > 0L) {
-                    Surface(
-                        color = SurfaceContainerLight,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, DividerBorder)
-                    ) {
-                        Text(
-                            text = "${strings.shoppingListEstimatedTotalLabel}: ${Formatting.formatBrl(estimatedTotalCents)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryNavy,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
                     }
                 }
             }
@@ -1170,26 +1151,6 @@ private fun ShoppingListRowCard(
         }
     }
 
-    val estimatedPriceCents = remember(item, linkedProduct) {
-        ShoppingListPriceEstimator.estimateItemPriceCents(item, linkedProduct)
-    }
-    val estPriceBox: @Composable (Modifier) -> Unit = { mod ->
-        Box(modifier = mod, contentAlignment = Alignment.CenterEnd) {
-            val text = if (estimatedPriceCents != null && estimatedPriceCents > 0L) {
-                Formatting.formatBrl(estimatedPriceCents)
-            } else {
-                "-"
-            }
-            Text(
-                text = text,
-                fontSize = 12.sp,
-                fontWeight = if (estimatedPriceCents != null && estimatedPriceCents > 0L) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (estimatedPriceCents != null && estimatedPriceCents > 0L) PrimaryNavy else TextSecondaryMuted,
-                maxLines = 1
-            )
-        }
-    }
-
     val statusPill: @Composable () -> Unit = {
         Surface(
             color = statusColor.copy(alpha = 0.14f),
@@ -1303,7 +1264,6 @@ private fun ShoppingListRowCard(
                 ) {
                     stockBox(Modifier.wrapContentWidth())
                     qtyBox(Modifier.weight(1f))
-                    estPriceBox(Modifier.wrapContentWidth())
                     statusPill()
                     confirmSlot()
                 }
@@ -1321,7 +1281,6 @@ private fun ShoppingListRowCard(
                 sourceBadge()
                 stockBox(Modifier.width(95.dp))
                 qtyBox(Modifier.width(155.dp))
-                estPriceBox(Modifier.width(78.dp))
                 statusPill()
                 confirmSlot()
                 deleteBtn()

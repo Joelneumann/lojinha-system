@@ -154,6 +154,7 @@ data class BuyerSaveDraftSettlementRequest(
 data class DiningHallStateResponse(
     val shoppingItems: List<ShoppingListItem> = emptyList(),
     val masterItems: List<DiningHallMasterItem> = emptyList(),
+    val categories: List<DiningHallCategory> = emptyList(),
     val products: List<Product> = emptyList()
 )
 

@@ -53,6 +53,7 @@ class LojinhaAdminServer(
     private val adminNoteRepository: AdminNoteRepository? = null,
     private val shoppingListRepository: ShoppingListRepository? = null,
     private val diningHallMasterRepository: DiningHallMasterRepository? = null,
+    private val diningHallCategoryRepository: DiningHallCategoryRepository? = null,
     private val veggieOrderRepository: VeggieOrderRepository? = null,
     private val veggieImageService: VeggieImageService = VeggieImageService(),
     private val database: AppDatabase? = null,
@@ -1940,6 +1941,15 @@ class LojinhaAdminServer(
                             }
                         }
 
+                    fun resolveDiningHallCategoryRepo(): DiningHallCategoryRepository? =
+                        diningHallCategoryRepository ?: database?.let {
+                            de.joelneumann.lojinha.data.repository.RoomDiningHallCategoryRepositoryImpl(it.diningHallCategoryDao()) {
+                                DataChangeNotifier.notifyScopedDataChanged(
+                                    DataChangeNotifier.ChangeScope(adminOnly = true, notifyBuyer = false)
+                                )
+                            }
+                        }
+
                     post("/logout") {
                         val token = call.request.cookies[DINING_HALL_COOKIE_NAME]
                         if (!token.isNullOrBlank()) {
@@ -1953,15 +1963,18 @@ class LojinhaAdminServer(
                         if (!call.checkDiningHallAuth()) return@get
                         val shoppingRepo = resolveDiningHallShoppingRepo()
                         val masterRepo = resolveDiningHallMasterRepo()
+                        val categoryRepo = resolveDiningHallCategoryRepo()
                         val shoppingItems = shoppingRepo?.getAllItems()
                             ?.filter { it.source == ShoppingListSource.DINING_HALL }
                             ?: emptyList()
                         val masterItems = masterRepo?.getAllItems() ?: emptyList()
+                        val categories = categoryRepo?.getAllCategories() ?: emptyList()
                         val products = productRepository.getAllProducts().filter { it.isActive }
                         call.respond(
                             DiningHallStateResponse(
                                 shoppingItems = shoppingItems,
                                 masterItems = masterItems,
+                                categories = categories,
                                 products = products
                             )
                         )
@@ -2111,14 +2124,24 @@ class LojinhaAdminServer(
                         if (!call.checkDiningHallAuth()) return@post
                         val masterRepo = resolveDiningHallMasterRepo()
                             ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
+                        val categoryRepo = resolveDiningHallCategoryRepo()
                         val req = call.receive<DiningHallCsvImportRequest>()
                         val parsed = de.joelneumann.lojinha.domain.service.DiningHallMasterCsvParser.parse(req.csvContent)
+                        val existingCategoryNames = categoryRepo?.getAllCategories()
+                            ?.map { it.name.trim().lowercase() }
+                            ?.toMutableSet()
+                            ?: mutableSetOf()
                         val existingNames = masterRepo.getAllItems()
                             .map { it.name.trim().lowercase() }
                             .toMutableSet()
                         var imported = 0
                         var skipped = 0
                         for (item in parsed) {
+                            val catName = item.category?.trim()?.takeIf { it.isNotBlank() }
+                            if (catName != null && categoryRepo != null && catName.lowercase() !in existingCategoryNames) {
+                                existingCategoryNames.add(catName.lowercase())
+                                categoryRepo.addCategory(DiningHallCategory(name = catName))
+                            }
                             val key = item.name.trim().lowercase()
                             if (key.isBlank() || key in existingNames) {
                                 skipped++
@@ -2129,6 +2152,48 @@ class LojinhaAdminServer(
                             imported++
                         }
                         call.respond(DiningHallCsvImportResponse(importedCount = imported, skippedCount = skipped))
+                    }
+
+                    post("/categories") {
+                        if (!call.checkDiningHallAuth()) return@post
+                        val categoryRepo = resolveDiningHallCategoryRepo()
+                            ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Category service unavailable")
+                        val cat = call.receive<DiningHallCategory>()
+                        if (cat.name.isBlank()) {
+                            return@post call.respond(HttpStatusCode.BadRequest, "Category name cannot be blank")
+                        }
+                        categoryRepo.addCategory(cat)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    put("/categories") {
+                        if (!call.checkDiningHallAuth()) return@put
+                        val categoryRepo = resolveDiningHallCategoryRepo()
+                            ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, "Category service unavailable")
+                        val cat = call.receive<DiningHallCategory>()
+                        if (cat.id.isBlank() || cat.name.isBlank()) {
+                            return@put call.respond(HttpStatusCode.BadRequest, "Category ID and name cannot be blank")
+                        }
+                        categoryRepo.renameCategory(cat.id, cat.name)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    put("/categories/reorder") {
+                        if (!call.checkDiningHallAuth()) return@put
+                        val categoryRepo = resolveDiningHallCategoryRepo()
+                            ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, "Category service unavailable")
+                        val cats = call.receive<List<DiningHallCategory>>()
+                        categoryRepo.updateCategoriesOrder(cats)
+                        call.respond(HttpStatusCode.OK)
+                    }
+
+                    delete("/categories/{id}") {
+                        if (!call.checkDiningHallAuth()) return@delete
+                        val categoryRepo = resolveDiningHallCategoryRepo()
+                            ?: return@delete call.respond(HttpStatusCode.ServiceUnavailable, "Category service unavailable")
+                        val id = call.parameters["id"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+                        categoryRepo.deleteCategory(id)
+                        call.respond(HttpStatusCode.OK)
                     }
                 }
 

@@ -1100,9 +1100,24 @@ interface AppStrings {
     val diningHallMasterAddSingleBtn: String
     val diningHallMasterDefaultQtyPlaceholder: String
     val diningHallMasterImportCsvBtn: String
+    val diningHallMasterExportCsvBtn: String
     fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int): String
     val diningHallMasterEmptyTitle: String
     val diningHallMasterEmptyHint: String
+    val diningHallManageCategoriesBtn: String
+    val diningHallManageCategoriesTitle: String
+    val diningHallNewCategoryPlaceholder: String
+    val diningHallAddCategoryBtn: String
+    val diningHallNoCategoriesHint: String
+    val diningHallDeleteCategoryTitle: String
+    fun diningHallDeleteCategoryMsg(categoryName: String): String
+    fun diningHallDeleteCategoryInUseWarning(categoryName: String, count: Int): String
+    val diningHallEditMasterItemTitle: String
+    val diningHallMasterItemNameLabel: String
+    val diningHallMasterItemCategoryLabel: String
+    val diningHallMasterItemEstPriceLabel: String
+    fun diningHallDeleteSelectedBtn(count: Int): String
+    fun diningHallDeleteSelectedMsg(count: Int): String
 }
 
 

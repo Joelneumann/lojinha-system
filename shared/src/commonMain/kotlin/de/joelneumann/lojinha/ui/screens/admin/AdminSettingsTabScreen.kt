@@ -963,9 +963,23 @@ fun AdminSettingsTabScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
 
-                        HorizontalDivider(color = DividerBorder)
-
+            // CARD 1C: DINING HALL PORTAL
+            item(key = "dining-hall-settings-card") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SurfaceWhite,
+                    border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(DividerBorder)),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
                         val isDiningHallPasswordConfigured = settings.diningHallPasswordHash.isNotBlank() && !clearDiningHallPassword
                         val diningHallLoginNamePreview = trimmedDiningHallLoginName.ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
                         val diningHallLoginNameError = when {
@@ -976,90 +990,99 @@ fun AdminSettingsTabScreen(
                             diningHallLoginNameConflictUser != null -> strings.diningHallLoginNameDuplicateUserError(diningHallLoginNameConflictUser.name)
                             else -> null
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Default.Restaurant,
+                                    contentDescription = null,
+                                    tint = PrimaryNavy,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Text(
                                     text = strings.diningHallPasswordTitle,
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = PrimaryNavy
                                 )
-                                AdminStatusBadge(
-                                    text = if (isDiningHallPasswordConfigured) strings.diningHallPasswordConfiguredBadge else strings.diningHallPasswordNotConfiguredBadge,
-                                    type = if (isDiningHallPasswordConfigured) AdminBadgeType.SUCCESS else AdminBadgeType.NAVY
-                                )
                             }
-                            Text(
-                                text = strings.diningHallPasswordSubtitle(diningHallLoginNamePreview),
-                                fontSize = 12.sp,
-                                color = TextSecondaryMuted
+                            AdminStatusBadge(
+                                text = if (isDiningHallPasswordConfigured) strings.diningHallPasswordConfiguredBadge else strings.diningHallPasswordNotConfiguredBadge,
+                                type = if (isDiningHallPasswordConfigured) AdminBadgeType.SUCCESS else AdminBadgeType.NAVY
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        }
+                        Text(
+                            text = strings.diningHallPasswordSubtitle(diningHallLoginNamePreview),
+                            fontSize = 12.sp,
+                            color = TextSecondaryMuted
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = strings.diningHallLoginNameLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryNavy
+                            )
+                            OutlinedTextField(
+                                value = diningHallLoginName,
+                                onValueChange = { diningHallLoginName = it },
+                                placeholder = { Text(strings.diningHallLoginNamePlaceholder, fontSize = 13.sp) },
+                                singleLine = true,
+                                isError = diningHallLoginNameError != null,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (diningHallLoginNameError != null) {
                                 Text(
-                                    text = strings.diningHallLoginNameLabel,
+                                    text = diningHallLoginNameError,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = PrimaryNavy
+                                    fontWeight = FontWeight.Medium,
+                                    color = ColorDangerCrimson
                                 )
-                                OutlinedTextField(
-                                    value = diningHallLoginName,
-                                    onValueChange = { diningHallLoginName = it },
-                                    placeholder = { Text(strings.diningHallLoginNamePlaceholder, fontSize = 13.sp) },
-                                    singleLine = true,
-                                    isError = diningHallLoginNameError != null,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                if (diningHallLoginNameError != null) {
-                                    Text(
-                                        text = diningHallLoginNameError,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = ColorDangerCrimson
-                                    )
-                                }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = newDiningHallPassword,
-                                    onValueChange = {
-                                        newDiningHallPassword = it
-                                        if (it.isNotBlank()) clearDiningHallPassword = false
-                                    },
-                                    placeholder = { Text(strings.diningHallPasswordPlaceholder, fontSize = 13.sp) },
-                                    singleLine = true,
-                                    visualTransformation = if (showDiningHallPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                                    trailingIcon = {
-                                        IconButton(onClick = { showDiningHallPassword = !showDiningHallPassword }) {
-                                            Icon(
-                                                imageVector = if (showDiningHallPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                                contentDescription = null
-                                            )
-                                        }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = newDiningHallPassword,
+                                onValueChange = {
+                                    newDiningHallPassword = it
+                                    if (it.isNotBlank()) clearDiningHallPassword = false
+                                },
+                                placeholder = { Text(strings.diningHallPasswordPlaceholder, fontSize = 13.sp) },
+                                singleLine = true,
+                                visualTransformation = if (showDiningHallPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { showDiningHallPassword = !showDiningHallPassword }) {
+                                        Icon(
+                                            imageVector = if (showDiningHallPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = null
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isDiningHallPasswordConfigured) {
+                                OutlinedButton(
+                                    onClick = {
+                                        newDiningHallPassword = ""
+                                        clearDiningHallPassword = true
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (isDiningHallPasswordConfigured) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            newDiningHallPassword = ""
-                                            clearDiningHallPassword = true
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDangerCrimson),
-                                        modifier = Modifier.height(56.dp)
-                                    ) {
-                                        Text(strings.clearDiningHallPasswordBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDangerCrimson),
+                                    modifier = Modifier.height(56.dp)
+                                ) {
+                                    Text(strings.clearDiningHallPasswordBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }

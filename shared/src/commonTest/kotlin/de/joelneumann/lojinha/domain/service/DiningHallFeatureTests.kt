@@ -51,21 +51,27 @@ class DiningHallFeatureTests {
     }
 
     @Test
-    fun testCsvParserParsesThreeColumnFormat() {
+    fun testCsvParserParsesAndFormatsCategoryProductFormat() {
         val csv = """
-            Category,Quantity,Product
-            Frios,2,Manteiga
-            Bebidas,6,Suco
+            Category,Product
+            Frios,Manteiga
+            Bebidas,Suco
         """.trimIndent()
 
         val parsed = DiningHallMasterCsvParser.parse(csv)
         assertEquals(2, parsed.size)
         assertEquals("Frios", parsed[0].category)
-        assertEquals("2", parsed[0].defaultQuantity)
         assertEquals("Manteiga", parsed[0].name)
         assertEquals("Bebidas", parsed[1].category)
-        assertEquals("6", parsed[1].defaultQuantity)
         assertEquals("Suco", parsed[1].name)
+
+        val formatted = DiningHallMasterCsvParser.format(parsed, categoryOrder = listOf("Bebidas", "Frios"))
+        val reparsed = DiningHallMasterCsvParser.parse(formatted)
+        assertEquals(2, reparsed.size)
+        assertEquals("Bebidas", reparsed[0].category)
+        assertEquals("Suco", reparsed[0].name)
+        assertEquals("Frios", reparsed[1].category)
+        assertEquals("Manteiga", reparsed[1].name)
     }
 
     @Test

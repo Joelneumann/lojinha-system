@@ -1,6 +1,7 @@
 package de.joelneumann.lojinha.data.repository
 
 import de.joelneumann.lojinha.domain.model.DiningHallAddFromMasterRequest
+import de.joelneumann.lojinha.domain.model.DiningHallCategory
 import de.joelneumann.lojinha.domain.model.DiningHallCsvImportRequest
 import de.joelneumann.lojinha.domain.model.DiningHallCsvImportResponse
 import de.joelneumann.lojinha.domain.model.DiningHallMasterItem
@@ -165,6 +166,43 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
         }
         return response.body()
+    }
+
+    suspend fun addCategory(category: DiningHallCategory) {
+        val response = httpClient.post(resolveUrl("/api/dining-hall/categories")) {
+            contentType(ContentType.Application.Json)
+            setBody(category)
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
+        }
+    }
+
+    suspend fun renameCategory(category: DiningHallCategory) {
+        val response = httpClient.put(resolveUrl("/api/dining-hall/categories")) {
+            contentType(ContentType.Application.Json)
+            setBody(category)
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
+        }
+    }
+
+    suspend fun reorderCategories(categories: List<DiningHallCategory>) {
+        val response = httpClient.put(resolveUrl("/api/dining-hall/categories/reorder")) {
+            contentType(ContentType.Application.Json)
+            setBody(categories)
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
+        }
+    }
+
+    suspend fun deleteCategory(id: String) {
+        val response = httpClient.delete(resolveUrl("/api/dining-hall/categories/$id"))
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
+        }
     }
 
     suspend fun logout() {

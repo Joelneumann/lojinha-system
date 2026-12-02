@@ -13,21 +13,81 @@ import de.joelneumann.lojinha.domain.model.DiningHallMasterItem
  */
 object DiningHallMasterCsvParser {
 
+    fun format(
+        items: List<DiningHallMasterItem>,
+        categoryOrder: List<String> = emptyList()
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("Category,Product")
+        val orderMap = categoryOrder.mapIndexed { idx, name -> name.lowercase() to idx }.toMap()
+        val sorted = items.sortedWith(
+            compareBy<DiningHallMasterItem>(
+                { it.category?.trim()?.lowercase()?.let { key -> orderMap[key] } ?: Int.MAX_VALUE },
+                { it.category?.trim()?.lowercase() ?: "\uFFFF" },
+                { it.name.lowercase() }
+            )
+        )
+        for (item in sorted) {
+            sb.append(escapeCsvCell(item.category.orEmpty()))
+            sb.append(',')
+            sb.appendLine(escapeCsvCell(item.name))
+        }
+        return sb.toString()
+    }
+
+    private fun escapeCsvCell(value: String): String {
+        return if (value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')) {
+            "\"${value.replace("\"", "\"\"")}\""
+        } else {
+            value
+        }
+    }
+
     fun parse(csvContent: String): List<DiningHallMasterItem> {
         val lines = csvContent.lineSequence().map { it.trimEnd('\r') }.toList()
         if (lines.isEmpty()) return emptyList()
 
         val rows = lines.map { parseCsvRow(it) }
         val nonBlankHeaderRow = rows.firstOrNull { row -> row.any { it.isNotBlank() } } ?: return emptyList()
-        val hasThreeColumnHeader = nonBlankHeaderRow.size >= 3 &&
-            nonBlankHeaderRow[0].trim().lowercase().let { it == "category" || it == "categoria" } &&
-            nonBlankHeaderRow[2].trim().lowercase().let { it == "product" || it == "produto" || it == "produtos" || it == "name" }
+        val firstCell = nonBlankHeaderRow.getOrNull(0)?.trim()?.lowercase().orEmpty()
+        val secondCell = nonBlankHeaderRow.getOrNull(1)?.trim()?.lowercase().orEmpty()
+        val thirdCell = nonBlankHeaderRow.getOrNull(2)?.trim()?.lowercase().orEmpty()
 
-        return if (hasThreeColumnHeader) {
-            parseThreeColumnFormat(rows)
-        } else {
-            parseTwoColumnSectionedFormat(rows)
+        val hasTwoColumnCategoryHeader = (firstCell == "category" || firstCell == "categoria") &&
+            (secondCell == "product" || secondCell == "produto" || secondCell == "produtos" || secondCell == "name")
+        val hasThreeColumnHeader = nonBlankHeaderRow.size >= 3 &&
+            (firstCell == "category" || firstCell == "categoria") &&
+            (thirdCell == "product" || thirdCell == "produto" || thirdCell == "produtos" || thirdCell == "name")
+
+        return when {
+            hasTwoColumnCategoryHeader -> parseTwoColumnCategoryFormat(rows)
+            hasThreeColumnHeader -> parseThreeColumnFormat(rows)
+            else -> parseTwoColumnSectionedFormat(rows)
         }
+    }
+
+    private fun parseTwoColumnCategoryFormat(rows: List<List<String>>): List<DiningHallMasterItem> {
+        val result = mutableListOf<DiningHallMasterItem>()
+        var started = false
+        for (row in rows) {
+            if (!started) {
+                if (row.any { it.isNotBlank() }) {
+                    started = true
+                }
+                continue
+            }
+            val category = row.getOrNull(0)?.trim()?.ifBlank { null }
+            val name = row.getOrNull(1)?.trim().orEmpty()
+            if (name.isBlank()) continue
+            result.add(
+                DiningHallMasterItem(
+                    name = name,
+                    defaultQuantity = "1",
+                    category = category
+                )
+            )
+        }
+        return result
     }
 
     private fun parseThreeColumnFormat(rows: List<List<String>>): List<DiningHallMasterItem> {

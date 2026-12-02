@@ -7,7 +7,6 @@ import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
-import de.joelneumann.lojinha.domain.service.ShoppingListPriceEstimator
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.utils.Formatting
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
@@ -48,9 +47,7 @@ object ShoppingListPdfGenerator {
         val colCheck: String,
         val colStock: String,
         val colQuantity: String,
-        val colEstPrice: String,
         val colName: String,
-        val estTotalLabel: String,
         val emptyMessage: String,
         val pagePrefix: String
     )
@@ -64,9 +61,7 @@ object ShoppingListPdfGenerator {
             colCheck = "",
             colStock = "Akt. Bestand",
             colQuantity = "Menge",
-            colEstPrice = "Gesch. Preis",
             colName = "Artikel / Produkt",
-            estTotalLabel = "Geschätzte Gesamtsumme",
             emptyMessage = "Keine Einträge in der Einkaufsliste vorhanden.",
             pagePrefix = "Seite"
         )
@@ -78,9 +73,7 @@ object ShoppingListPdfGenerator {
             colCheck = "",
             colStock = "Current Stock",
             colQuantity = "Quantity",
-            colEstPrice = "Est. Price",
             colName = "Item / Product",
-            estTotalLabel = "Estimated Total",
             emptyMessage = "No items on the shopping list.",
             pagePrefix = "Page"
         )
@@ -92,9 +85,7 @@ object ShoppingListPdfGenerator {
             colCheck = "",
             colStock = "Estoque Atual",
             colQuantity = "Quantidade",
-            colEstPrice = "Preço Est.",
             colName = "Produto / Item",
-            estTotalLabel = "Total Estimado",
             emptyMessage = "Nenhum item na lista de compras.",
             pagePrefix = "Pág."
         )
@@ -159,7 +150,7 @@ object ShoppingListPdfGenerator {
             language = language
         )
 
-        val table = PdfPTable(floatArrayOf(46f, 15f, 15f, 16f, 8f)).apply {
+        val table = PdfPTable(floatArrayOf(56f, 18f, 18f, 8f)).apply {
             widthPercentage = 100f
             headerRows = 1
         }
@@ -183,12 +174,11 @@ object ShoppingListPdfGenerator {
         addTh(labels.colName, Element.ALIGN_LEFT)
         addTh(labels.colStock, Element.ALIGN_CENTER)
         addTh(labels.colQuantity, Element.ALIGN_CENTER)
-        addTh(labels.colEstPrice, Element.ALIGN_RIGHT)
         addTh(labels.colCheck, Element.ALIGN_CENTER)
 
         if (sortedItems.isEmpty()) {
             val emptyCell = PdfPCell(Phrase(labels.emptyMessage, FONT_MUTED)).apply {
-                colspan = 5
+                colspan = 4
                 setPadding(16f)
                 horizontalAlignment = Element.ALIGN_CENTER
                 border = Rectangle.BOX
@@ -274,25 +264,7 @@ object ShoppingListPdfGenerator {
                 }
                 table.addCell(qtyCell)
 
-                // Col 4: Estimated Price
-                val estCents = ShoppingListPriceEstimator.estimateItemPriceCents(item, linkedProduct)
-                val estText = if (estCents != null && estCents > 0L) Formatting.formatBrl(estCents) else "-"
-                val priceCell = PdfPCell(Phrase(estText, FONT_MUTED)).apply {
-                    backgroundColor = rowBg
-                    border = Rectangle.BOX
-                    borderColor = COLOR_BORDER
-                    borderWidth = 0.75f
-                    minimumHeight = 18f
-                    setPaddingLeft(5f)
-                    setPaddingRight(5f)
-                    setPaddingTop(3f)
-                    setPaddingBottom(3f)
-                    horizontalAlignment = Element.ALIGN_RIGHT
-                    verticalAlignment = Element.ALIGN_MIDDLE
-                }
-                table.addCell(priceCell)
-
-                // Col 5: Crisp vector checkbox square
+                // Col 4: Crisp vector checkbox square
                 val checkCell = PdfPCell(Phrase("")).apply {
                     backgroundColor = rowBg
                     border = Rectangle.BOX
@@ -307,16 +279,6 @@ object ShoppingListPdfGenerator {
         }
 
         document.add(table)
-
-        val estimatedTotalCents = ShoppingListPriceEstimator.estimateTotalCents(sortedItems, productsById)
-        if (estimatedTotalCents > 0L) {
-            val totalParagraph = Paragraph("${labels.estTotalLabel}: ${Formatting.formatBrl(estimatedTotalCents)}", FONT_BODY_BOLD).apply {
-                alignment = Element.ALIGN_RIGHT
-                spacingBefore = 8f
-            }
-            document.add(totalParagraph)
-        }
-
         document.close()
     }
 

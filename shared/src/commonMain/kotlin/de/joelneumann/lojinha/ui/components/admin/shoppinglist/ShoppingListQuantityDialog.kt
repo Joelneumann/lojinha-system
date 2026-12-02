@@ -34,6 +34,7 @@ import de.joelneumann.lojinha.ui.viewmodel.admin.ShoppingListModalRequest
 @Composable
 fun ShoppingListQuantityDialog(
     request: ShoppingListModalRequest,
+    extraContent: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (name: String, rawQuantity: String, removeNote: Boolean) -> Boolean
 ) {
@@ -152,6 +153,8 @@ fun ShoppingListQuantityDialog(
                         }
                     }
                 }
+
+                extraContent?.invoke()
 
                 // Informational note if product is already on the list
                 request.existingItem?.let { existing ->

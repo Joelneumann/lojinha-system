@@ -392,7 +392,11 @@ fun main() {
                                     onReorderMasterItems = { diningHallNetworkClient.reorderMasterItems(it) },
                                     onDeleteMasterItem = { diningHallNetworkClient.deleteMasterItem(it) },
                                     onAddFromMaster = { diningHallNetworkClient.addFromMaster(it) },
-                                    onImportMasterCsv = { diningHallNetworkClient.importMasterCsv(it) }
+                                    onImportMasterCsv = { diningHallNetworkClient.importMasterCsv(it) },
+                                    onAddCategory = { diningHallNetworkClient.addCategory(it) },
+                                    onRenameCategory = { diningHallNetworkClient.renameCategory(it) },
+                                    onReorderCategories = { diningHallNetworkClient.reorderCategories(it) },
+                                    onDeleteCategory = { diningHallNetworkClient.deleteCategory(it) }
                                 )
                             }
                             LaunchedEffect(diningHallNetworkClient) {
@@ -417,6 +421,9 @@ fun main() {
                                 viewModel = diningHallViewModel,
                                 onPickCsvFile = { onLoaded ->
                                     jsPickCsvText(onLoaded)
+                                },
+                                onExportCsvFile = { fileName, csvContent ->
+                                    jsDownloadTextFile(fileName, csvContent)
                                 },
                                 onLogout = {
                                     scope.launch {
@@ -988,3 +995,18 @@ private fun clearBuyerVeggieDraft(roundId: String) {
 }
 """)
 private external fun jsPickCsvText(onLoaded: (String) -> Unit)
+
+@JsFun("""
+(filename, content) => {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+""")
+private external fun jsDownloadTextFile(filename: String, content: String)
