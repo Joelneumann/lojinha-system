@@ -131,11 +131,11 @@ class UserSelectionViewModel(
         _notFoundNotice.value = false
     }
 
-    fun onSearchSubmitted(onLoginSuccess: (User) -> Unit) {
-        onSearchSubmitted(0.0, onLoginSuccess)
-    }
-
-    fun onSearchSubmitted(globalMarkup: Double, onLoginSuccess: (User) -> Unit) {
+    fun onSearchSubmitted(
+        globalMarkup: Double = 0.0,
+        isBarcodeScan: Boolean = false,
+        onLoginSuccess: (User) -> Unit
+    ) {
         if (isLoggingIn) return
         val query = _searchQuery.value.trim()
         if (query.isBlank()) return
@@ -146,7 +146,7 @@ class UserSelectionViewModel(
             val userByBarcode = userRepository.getUserByBarcode(query)
             if (userByBarcode != null && userByBarcode.isActive && !userByBarcode.isDeleted) {
                 dismissFeedback()
-                onUserCardClicked(userByBarcode, onLoginSuccess)
+                onUserCardClicked(userByBarcode, isBarcodeScan = isBarcodeScan, onLoginSuccess = onLoginSuccess)
                 return@launch
             }
 
@@ -178,10 +178,17 @@ class UserSelectionViewModel(
         }
     }
 
-    fun onUserCardClicked(user: User, onLoginSuccess: (User) -> Unit) {
+    fun onUserCardClicked(
+        user: User,
+        isBarcodeScan: Boolean = false,
+        onLoginSuccess: (User) -> Unit
+    ) {
         if (isLoggingIn) return
         dismissFeedback()
-        if (user.pin.isNullOrBlank() || !user.requirePinOnKiosk) {
+        val canBypassPin = user.pin.isNullOrBlank() ||
+            !user.requirePinOnKiosk ||
+            (isBarcodeScan && user.barcodeBypassPin)
+        if (canBypassPin) {
             isLoggingIn = true
             _searchQuery.value = ""
             onLoginSuccess(user)

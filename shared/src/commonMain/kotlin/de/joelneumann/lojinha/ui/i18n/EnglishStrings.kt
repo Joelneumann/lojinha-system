@@ -821,6 +821,8 @@ object EnglishStrings : AppStrings {
 
     override val requirePinOnKioskLabel = "Require PIN in Store Kiosk"
     override val requirePinOnKioskDesc = "PIN is always required when logging in on the Web Network Portal."
+    override val barcodeBypassPinLabel = "Allow Barcode to bypass PIN on Kiosk"
+    override val barcodeBypassPinDesc = "Scanning your personal barcode logs you in immediately without entering your PIN. Manual input still requires the PIN."
     override fun userNameAlreadyExists(existingName: String) = "A user named \"$existingName\" already exists. Customer names must be unique."
     override fun userNameReservedAdmin(buyerLoginName: String) = "The names \"Admin\" and \"$buyerLoginName\" are reserved for system login."
 

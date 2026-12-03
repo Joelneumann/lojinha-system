@@ -1898,5 +1898,50 @@ class BackupRestoreServiceJvmTest {
         service.wipeAllData(preserveBackupRoutines = true, preserveAdminPassword = false)
         assertEquals("Buyer", db.settingsDao().getSettings()?.buyerLoginName)
     }
+
+    @Test
+    fun testBarcodeBypassPin_migrationAndCsvRoundtrip() = runTest {
+        // 1. Verify MIGRATION_23_24 adds barcodeBypassPin defaulting to 0 (false)
+        val migDbFile = File(tempDir, "mig_23_24.db")
+        val rawConn = BundledSQLiteDriver().open(migDbFile.absolutePath)
+        try {
+            rawConn.execSQL("CREATE TABLE `users` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `balance` INTEGER NOT NULL, `language` TEXT NOT NULL, `secondaryCurrency` TEXT NOT NULL, `pin` TEXT, `userBarcode` TEXT, `userBarcodeNumber` TEXT, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL DEFAULT 0, `avatarType` TEXT NOT NULL DEFAULT 'INITIALS', `avatarEmoji` TEXT NOT NULL DEFAULT '😀', `avatarColor` TEXT NOT NULL DEFAULT '#1E293B', `requirePinOnKiosk` INTEGER NOT NULL DEFAULT 1, `nickname` TEXT DEFAULT NULL, PRIMARY KEY(`id`))")
+            rawConn.execSQL("INSERT INTO `users` (`id`, `name`, `balance`, `language`, `secondaryCurrency`, `isActive`) VALUES ('u1', 'Alice', 0, 'en', 'NONE', 1)")
+            DatabaseFactory.MIGRATION_23_24.migrate(rawConn)
+            val stmt = rawConn.prepare("SELECT barcodeBypassPin FROM users WHERE id = 'u1'")
+            try {
+                assertTrue(stmt.step())
+                assertEquals(0L, stmt.getLong(0))
+            } finally {
+                stmt.close()
+            }
+        } finally {
+            rawConn.close()
+        }
+
+        // 2. Verify CSV import/export preserves barcodeBypassPin
+        val usersCsv = File(tempDir, "barcode_bypass_users.csv")
+        usersCsv.writeText(
+            """
+            id;name;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin
+            u-bypass;Bypass User;0,00;en;NONE;1234;BP-100;BP-100;true;false;INITIALS;😀;#1E293B;true;true
+            u-default;Default User;0,00;en;NONE;1234;DF-100;DF-100;true;false;INITIALS;😀;#1E293B;true;
+            """.trimIndent()
+        )
+        val csvRes = service.importUsersFromCsv(usersCsv, dryRun = false)
+        assertEquals(2, csvRes.addedCount)
+
+        val bypassUser = db.userDao().getUserById("u-bypass")
+        val defaultUser = db.userDao().getUserById("u-default")
+        assertNotNull(bypassUser)
+        assertNotNull(defaultUser)
+        assertTrue(bypassUser.barcodeBypassPin)
+        assertFalse(defaultUser.barcodeBypassPin)
+
+        val exportedCsv = CsvExportFormatter.formatUsersCsv(listOf(bypassUser.toDomain(), defaultUser.toDomain()))
+        assertTrue(exportedCsv.contains("barcodeBypassPin"))
+        assertTrue(exportedCsv.lines().any { it.startsWith("u-bypass;") && it.endsWith(";true") })
+        assertTrue(exportedCsv.lines().any { it.startsWith("u-default;") && it.endsWith(";false") })
+    }
 }
 

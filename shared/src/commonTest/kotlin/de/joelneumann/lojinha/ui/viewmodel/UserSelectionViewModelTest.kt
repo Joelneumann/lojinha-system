@@ -526,4 +526,76 @@ class UserSelectionViewModelTest {
         assertEquals(userWithPinKioskDisabled, loggedInUser)
         assertNull(vm.selectedUserForPin.value)
     }
+
+    @Test
+    fun testBarcodeBypassPinEnabled_scannedBarcodeLogsInImmediately() = runTest {
+        val user = User(
+            id = "u_bypass_scan",
+            name = "Fast Scan User",
+            pin = de.joelneumann.lojinha.security.PasswordHasher.hash("1234"),
+            requirePinOnKiosk = true,
+            barcodeBypassPin = true,
+            userBarcode = "FAST-100",
+            userBarcodeNumber = "FAST-100"
+        )
+        val repo = FakeUserRepository(listOf(user))
+        val vm = UserSelectionViewModel(repo, null, backgroundScope)
+        delay(50)
+
+        var loggedInUser: User? = null
+        vm.updateSearchQuery("FAST-100")
+        vm.onSearchSubmitted(0.0, isBarcodeScan = true) { loggedInUser = it }
+        delay(50)
+
+        assertEquals(user, loggedInUser)
+        assertNull(vm.selectedUserForPin.value)
+    }
+
+    @Test
+    fun testBarcodeBypassPinEnabled_manualBarcodeInputStillRequiresPin() = runTest {
+        val user = User(
+            id = "u_bypass_manual",
+            name = "Manual Input User",
+            pin = de.joelneumann.lojinha.security.PasswordHasher.hash("1234"),
+            requirePinOnKiosk = true,
+            barcodeBypassPin = true,
+            userBarcode = "MAN-100",
+            userBarcodeNumber = "MAN-100"
+        )
+        val repo = FakeUserRepository(listOf(user))
+        val vm = UserSelectionViewModel(repo, null, backgroundScope)
+        delay(50)
+
+        var loggedInUser: User? = null
+        vm.updateSearchQuery("MAN-100")
+        vm.onSearchSubmitted(0.0, isBarcodeScan = false) { loggedInUser = it }
+        delay(50)
+
+        assertNull(loggedInUser)
+        assertEquals(user, vm.selectedUserForPin.value)
+    }
+
+    @Test
+    fun testBarcodeBypassPinDisabled_scannedBarcodeStillRequiresPin() = runTest {
+        val user = User(
+            id = "u_no_bypass",
+            name = "Standard Scan User",
+            pin = de.joelneumann.lojinha.security.PasswordHasher.hash("1234"),
+            requirePinOnKiosk = true,
+            barcodeBypassPin = false,
+            userBarcode = "STD-100",
+            userBarcodeNumber = "STD-100"
+        )
+        val repo = FakeUserRepository(listOf(user))
+        val vm = UserSelectionViewModel(repo, null, backgroundScope)
+        delay(50)
+
+        var loggedInUser: User? = null
+        vm.updateSearchQuery("STD-100")
+        vm.onSearchSubmitted(0.0, isBarcodeScan = true) { loggedInUser = it }
+        delay(50)
+
+        assertNull(loggedInUser)
+        assertEquals(user, vm.selectedUserForPin.value)
+    }
 }

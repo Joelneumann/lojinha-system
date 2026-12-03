@@ -34,6 +34,7 @@ data class UserEntity(
     @ColumnInfo(defaultValue = "'😀'") val avatarEmoji: String = "😀",
     @ColumnInfo(defaultValue = "'#1E293B'") val avatarColor: String = "#1E293B",
     @ColumnInfo(defaultValue = "1") val requirePinOnKiosk: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val barcodeBypassPin: Boolean = false,
     @ColumnInfo(defaultValue = "NULL") val nickname: String? = null
 ) {
 
@@ -56,6 +57,7 @@ data class UserEntity(
             secondaryCurrency = try { SecondaryCurrency.valueOf(secondaryCurrency) } catch (e: Exception) { SecondaryCurrency.NONE },
             pin = pin,
             requirePinOnKiosk = requirePinOnKiosk,
+            barcodeBypassPin = barcodeBypassPin,
             userBarcode = safeBarcode.first,
             userBarcodeNumber = safeBarcode.second,
             isActive = isActive,
@@ -84,7 +86,8 @@ data class UserEntity(
             avatarType = user.avatar.type.name,
             avatarEmoji = user.avatar.emoji,
             avatarColor = user.avatar.colorHex,
-            requirePinOnKiosk = user.requirePinOnKiosk
+            requirePinOnKiosk = user.requirePinOnKiosk,
+            barcodeBypassPin = user.barcodeBypassPin
         )
     }
 }

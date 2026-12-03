@@ -2095,7 +2095,8 @@ class LojinhaAdminServerTest {
                 secondaryCurrency: SecondaryCurrency,
                 avatar: UserAvatarConfig,
                 pinHash: String?,
-                requirePinOnKiosk: Boolean
+                requirePinOnKiosk: Boolean,
+                barcodeBypassPin: Boolean
             ): User? = null
         }
 

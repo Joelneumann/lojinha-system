@@ -77,6 +77,7 @@ fun UserEditDialog(
     var selectedSecondaryCurrency by remember(user.id) { mutableStateOf(user.secondaryCurrency) }
     var selectedAvatar by remember(user.id, user.avatar) { mutableStateOf(user.avatar) }
     var requirePinOnKiosk by remember(user.id) { mutableStateOf(user.requirePinOnKiosk) }
+    var barcodeBypassPin by remember(user.id) { mutableStateOf(user.barcodeBypassPin) }
 
     val trimmedBarcode = remember(barcode) { barcode.trim() }
     val trimmedBarcodeNumber = remember(barcodeNumber) { barcodeNumber.trim() }
@@ -138,6 +139,7 @@ fun UserEditDialog(
             trimmedNickname != (user.nickname ?: "") ||
             isPinChanged ||
             requirePinOnKiosk != user.requirePinOnKiosk ||
+            barcodeBypassPin != user.barcodeBypassPin ||
             selectedLang != user.language ||
             selectedSecondaryCurrency != user.secondaryCurrency ||
             selectedAvatar != user.avatar ||
@@ -147,6 +149,7 @@ fun UserEditDialog(
     val isModified = if (isNewUser) {
         name.isNotBlank() || trimmedNickname.isNotEmpty() || pin.isNotBlank() || barcode.isNotBlank() || barcodeNumber.isNotBlank() ||
                 requirePinOnKiosk != user.requirePinOnKiosk ||
+                barcodeBypassPin != user.barcodeBypassPin ||
                 selectedLang != user.language || selectedSecondaryCurrency != user.secondaryCurrency || selectedAvatar != user.avatar
     } else {
         hasDialogChanges
@@ -196,13 +199,22 @@ fun UserEditDialog(
                 user.pin
             }
 
+            val effectiveRequirePin = if (finalPin == null) true else requirePinOnKiosk
+            val hasEffectiveBarcode = bCode != null && bNum != null
+            val effectiveBarcodeBypassPin = if (finalPin == null || !effectiveRequirePin || !hasEffectiveBarcode) {
+                false
+            } else {
+                barcodeBypassPin
+            }
+
             val updated = user.copy(
                 name = name.trim(),
                 nickname = trimmedNickname.ifBlank { null },
                 pin = finalPin,
-                requirePinOnKiosk = if (finalPin == null) true else requirePinOnKiosk,
-                userBarcode = if (bCode != null && bNum != null) bCode else null,
-                userBarcodeNumber = if (bCode != null && bNum != null) bNum else null,
+                requirePinOnKiosk = effectiveRequirePin,
+                barcodeBypassPin = effectiveBarcodeBypassPin,
+                userBarcode = if (hasEffectiveBarcode) bCode else null,
+                userBarcodeNumber = if (hasEffectiveBarcode) bNum else null,
                 language = selectedLang,
                 secondaryCurrency = selectedSecondaryCurrency,
                 avatar = selectedAvatar,
@@ -260,6 +272,7 @@ fun UserEditDialog(
                                 selectedSecondaryCurrency = user.secondaryCurrency
                                 selectedAvatar = user.avatar
                                 requirePinOnKiosk = user.requirePinOnKiosk
+                                barcodeBypassPin = user.barcodeBypassPin
                                 shouldResetPin = false
                                 pin = ""
                                 barcode = user.userBarcode ?: ""
@@ -552,6 +565,36 @@ fun UserEditDialog(
                                 fontSize = 11.5.sp,
                                 color = TextSecondaryMuted
                             )
+                        }
+                    }
+
+                    if (requirePinOnKiosk && (barcode.isNotBlank() || barcodeNumber.isNotBlank())) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { barcodeBypassPin = !barcodeBypassPin }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Checkbox(
+                                checked = barcodeBypassPin,
+                                onCheckedChange = { barcodeBypassPin = it }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column {
+                                Text(
+                                    text = strings.barcodeBypassPinLabel,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = PrimaryNavy
+                                )
+                                Text(
+                                    text = strings.barcodeBypassPinDesc,
+                                    fontSize = 11.5.sp,
+                                    color = TextSecondaryMuted
+                                )
+                            }
                         }
                     }
                 }

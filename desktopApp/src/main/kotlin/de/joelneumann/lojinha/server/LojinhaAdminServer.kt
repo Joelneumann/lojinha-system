@@ -1662,19 +1662,27 @@ class LojinhaAdminServer(
                         } else {
                             user.pin
                         }
+                        val effectiveRequirePin = if (updatedPinHash.isNullOrBlank()) true else req.requirePinOnKiosk
+                        val hasBarcode = !user.userBarcode.isNullOrBlank() || !user.userBarcodeNumber.isNullOrBlank()
+                        val effectiveBarcodeBypassPin = !updatedPinHash.isNullOrBlank() &&
+                            effectiveRequirePin &&
+                            hasBarcode &&
+                            req.barcodeBypassPin
                         val updatedUser = userRepository.updateCustomerSettings(
                             userId = user.id,
                             language = req.language,
                             secondaryCurrency = req.secondaryCurrency ?: user.secondaryCurrency,
                             avatar = req.avatar ?: user.avatar,
                             pinHash = updatedPinHash,
-                            requirePinOnKiosk = req.requirePinOnKiosk
+                            requirePinOnKiosk = effectiveRequirePin,
+                            barcodeBypassPin = effectiveBarcodeBypassPin
                         ) ?: user.copy(
                             language = req.language,
                             secondaryCurrency = req.secondaryCurrency ?: user.secondaryCurrency,
                             avatar = req.avatar ?: user.avatar,
                             pin = updatedPinHash,
-                            requirePinOnKiosk = req.requirePinOnKiosk
+                            requirePinOnKiosk = effectiveRequirePin,
+                            barcodeBypassPin = effectiveBarcodeBypassPin
                         )
                         if (!cleanNewPin.isNullOrBlank()) {
                             val currentTokenHash = call.request.cookies[CUSTOMER_COOKIE_NAME]?.let { hashToken(it) }

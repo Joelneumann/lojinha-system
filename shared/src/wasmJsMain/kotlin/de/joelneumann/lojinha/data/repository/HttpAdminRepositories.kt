@@ -1570,7 +1570,8 @@ class CustomerNetworkClient(val baseUrl: String = "") {
         secondaryCurrency: SecondaryCurrency? = null,
         avatar: UserAvatarConfig? = null,
         newPin: String? = null,
-        requirePinOnKiosk: Boolean = true
+        requirePinOnKiosk: Boolean = true,
+        barcodeBypassPin: Boolean = false
     ): User? {
         return try {
             val response = httpClient.post(resolveUrl("/api/customer/me/settings")) {
@@ -1582,7 +1583,8 @@ class CustomerNetworkClient(val baseUrl: String = "") {
                         secondaryCurrency = secondaryCurrency,
                         avatar = avatar,
                         newPin = newPin,
-                        requirePinOnKiosk = requirePinOnKiosk
+                        requirePinOnKiosk = requirePinOnKiosk,
+                        barcodeBypassPin = barcodeBypassPin
                     )
                 )
             }
@@ -1765,7 +1767,8 @@ class HttpCustomerUserRepository(private val client: CustomerNetworkClient) : Us
             secondaryCurrency = user.secondaryCurrency,
             avatar = user.avatar,
             newPin = newPin,
-            requirePinOnKiosk = user.requirePinOnKiosk
+            requirePinOnKiosk = user.requirePinOnKiosk,
+            barcodeBypassPin = user.barcodeBypassPin
         )
     }
     override suspend fun deactivateUser(id: String) {}

@@ -795,6 +795,8 @@ interface AppStrings {
 
     val requirePinOnKioskLabel: String
     val requirePinOnKioskDesc: String
+    val barcodeBypassPinLabel: String
+    val barcodeBypassPinDesc: String
     fun userNameAlreadyExists(existingName: String): String
     fun userNameReservedAdmin(buyerLoginName: String): String
 

@@ -45,7 +45,8 @@ interface UserDao {
             avatarType = :avatarType, 
             avatarEmoji = :avatarEmoji, 
             avatarColor = :avatarColor,
-            requirePinOnKiosk = :requirePinOnKiosk
+            requirePinOnKiosk = :requirePinOnKiosk,
+            barcodeBypassPin = :barcodeBypassPin
         WHERE id = :id
     """)
     suspend fun updateUserProfile(
@@ -62,7 +63,8 @@ interface UserDao {
         avatarType: String,
         avatarEmoji: String,
         avatarColor: String,
-        requirePinOnKiosk: Boolean = true
+        requirePinOnKiosk: Boolean = true,
+        barcodeBypassPin: Boolean = false
     )
 
     @Query("""
@@ -73,7 +75,8 @@ interface UserDao {
             avatarType = :avatarType,
             avatarEmoji = :avatarEmoji,
             avatarColor = :avatarColor,
-            requirePinOnKiosk = :requirePinOnKiosk
+            requirePinOnKiosk = :requirePinOnKiosk,
+            barcodeBypassPin = :barcodeBypassPin
         WHERE id = :id
     """)
     suspend fun updateCustomerSettings(
@@ -84,7 +87,8 @@ interface UserDao {
         avatarType: String,
         avatarEmoji: String,
         avatarColor: String,
-        requirePinOnKiosk: Boolean
+        requirePinOnKiosk: Boolean,
+        barcodeBypassPin: Boolean = false
     )
 
     @Query("DELETE FROM billing_list_users WHERE userId = :id")

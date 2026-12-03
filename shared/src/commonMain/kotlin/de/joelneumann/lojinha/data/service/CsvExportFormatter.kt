@@ -96,7 +96,7 @@ object CsvExportFormatter {
 
     fun formatUsersCsv(users: List<User>): String {
         val lines = mutableListOf(
-            "id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk"
+            "id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin"
         )
         users.filter { !it.isDeleted }.forEach { u ->
             val hashedPin = u.pin?.let {
@@ -118,7 +118,8 @@ object CsvExportFormatter {
                     escapeCsv(u.avatar.type.name),
                     escapeCsv(u.avatar.emoji),
                     escapeCsv(u.avatar.colorHex),
-                    u.requirePinOnKiosk.toString()
+                    u.requirePinOnKiosk.toString(),
+                    u.barcodeBypassPin.toString()
                 ).joinToString(CSV_DELIMITER)
             )
         }

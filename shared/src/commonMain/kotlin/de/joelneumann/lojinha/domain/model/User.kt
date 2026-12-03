@@ -21,6 +21,7 @@ data class User(
     val secondaryCurrency: SecondaryCurrency = SecondaryCurrency.NONE,
     val pin: String? = null,
     val requirePinOnKiosk: Boolean = true,
+    val barcodeBypassPin: Boolean = false,
     val userBarcode: String? = null,
     val userBarcodeNumber: String? = null,
     val isActive: Boolean = true,

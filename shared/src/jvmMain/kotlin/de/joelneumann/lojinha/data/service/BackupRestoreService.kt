@@ -200,7 +200,7 @@ class BackupRestoreService(
         // 2. Export Users
         val users = db.userDao().getAllUsers().map { it.toDomain() }
         val usersCsv = File(exportFolder, "users.csv")
-        val userLines = mutableListOf("id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk")
+        val userLines = mutableListOf("id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin")
         users.forEach { u ->
             val line = listOf(
                 escapeCsv(u.id),
@@ -217,7 +217,8 @@ class BackupRestoreService(
                 escapeCsv(u.avatar.type.name),
                 escapeCsv(u.avatar.emoji),
                 escapeCsv(u.avatar.colorHex),
-                u.requirePinOnKiosk.toString()
+                u.requirePinOnKiosk.toString(),
+                u.barcodeBypassPin.toString()
             ).joinToString(CSV_DELIMITER)
             userLines.add(line)
         }
@@ -516,6 +517,7 @@ class BackupRestoreService(
                 val hasAvatarEmoji = userColumns.contains("avataremoji")
                 val hasAvatarColor = userColumns.contains("avatarcolor")
                 val hasRequirePinOnKiosk = userColumns.contains("requirepinonkiosk")
+                val hasBarcodeBypassPin = userColumns.contains("barcodebypasspin")
                 val hasNickname = userColumns.contains("nickname")
 
                 val userQuery = buildString {
@@ -526,6 +528,7 @@ class BackupRestoreService(
                     if (hasAvatarColor) append(", avatarColor") else append(", '#1E293B'")
                     if (hasRequirePinOnKiosk) append(", requirePinOnKiosk") else append(", 1")
                     if (hasNickname) append(", nickname") else append(", NULL")
+                    if (hasBarcodeBypassPin) append(", barcodeBypassPin") else append(", 0")
                     append(" FROM users")
                 }
 
@@ -550,7 +553,8 @@ class BackupRestoreService(
                             avatarEmoji = if (stmt.isNull(11)) "😀" else stmt.getText(11),
                             avatarColor = if (stmt.isNull(12)) "#1E293B" else stmt.getText(12),
                             requirePinOnKiosk = if (stmt.isNull(13)) true else stmt.getLong(13) != 0L,
-                            nickname = if (stmt.isNull(14)) null else stmt.getText(14).trim().ifBlank { null }
+                            nickname = if (stmt.isNull(14)) null else stmt.getText(14).trim().ifBlank { null },
+                            barcodeBypassPin = if (stmt.isNull(15)) false else stmt.getLong(15) != 0L
                         )
                         backupUsers.add(u)
                     }
@@ -1576,6 +1580,7 @@ class BackupRestoreService(
         val avatarEmojiIdx = findHeaderIndex("avatarEmoji", "avatar_emoji", "emoji")
         val avatarColorIdx = findHeaderIndex("avatarColor", "avatar_color", "color")
         val requirePinOnKioskIdx = findHeaderIndex("requirePinOnKiosk", "require_pin_on_kiosk")
+        val barcodeBypassPinIdx = findHeaderIndex("barcodeBypassPin", "barcode_bypass_pin")
 
         if (nameIdx == -1) {
             return@withContext CsvImportResult(0, 0, 0, 0, errors = listOf(strings.csvMissingNameHeaderError))
@@ -1725,6 +1730,17 @@ class BackupRestoreService(
                 existing?.requirePinOnKiosk ?: true
             }
 
+            val barcodeBypassPinStr = if (barcodeBypassPinIdx != -1 && barcodeBypassPinIdx < cols.size && cols[barcodeBypassPinIdx].trim().isNotEmpty()) {
+                cols[barcodeBypassPinIdx].trim()
+            } else {
+                ""
+            }
+            val barcodeBypassPin = if (barcodeBypassPinStr.isNotEmpty()) {
+                parseBooleanFlexible(barcodeBypassPinStr) ?: existing?.barcodeBypassPin ?: false
+            } else {
+                existing?.barcodeBypassPin ?: false
+            }
+
             val rawUserBarcode = if (userBarcodeIdx != -1 && userBarcodeIdx < cols.size) cols[userBarcodeIdx].trim() else ""
             val rawUserBarcodeNumber = if (userBarcodeNumberIdx != -1 && userBarcodeNumberIdx < cols.size) cols[userBarcodeNumberIdx].trim() else ""
 
@@ -1839,7 +1855,8 @@ class BackupRestoreService(
                 avatarType = avatarTypeStr,
                 avatarEmoji = avatarEmojiStr,
                 avatarColor = avatarColorStr,
-                requirePinOnKiosk = requirePinOnKiosk
+                requirePinOnKiosk = requirePinOnKiosk,
+                barcodeBypassPin = barcodeBypassPin
             )
 
             usersToInsert.add(userEntity)
