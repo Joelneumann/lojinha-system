@@ -664,6 +664,7 @@ fun AdminVeggieTabScreen(
                             hasUnsavedChanges = hasUnsavedSettlementChanges,
                             onResetChanges = viewModel::discardDraft,
                             unitTypes = unitTypes,
+                            allowCollapseSettingsCard = true,
                             scaleState = scaleState,
                             modifier = Modifier.weight(1f)
                         )
@@ -937,11 +938,14 @@ private fun RoundHistoryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -968,18 +972,23 @@ private fun RoundHistoryCard(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (onExportBuyerPdf != null) {
                     OutlinedButton(
                         onClick = onExportBuyerPdf,
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                     ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(15.dp), tint = PrimaryNavy)
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryNavy)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.exportBuyerPdfBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                        Text(strings.exportBuyerPdfBtn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
                         if (round.buyerPdfExportedAt != null) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             ExportedBadgePill()
                         }
                     }
@@ -989,13 +998,14 @@ private fun RoundHistoryCard(
                     OutlinedButton(
                         onClick = onExportWorkerPdf,
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                     ) {
-                        Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = PrimaryNavy)
+                        Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryNavy)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.exportWorkerPdfBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                        Text(strings.exportWorkerPdfBtn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
                         if (round.workerPdfExportedAt != null) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             ExportedBadgePill()
                         }
                     }
@@ -1005,15 +1015,18 @@ private fun RoundHistoryCard(
                     onClick = onOpenInMatrix,
                     colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp), tint = SurfaceWhite)
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = SurfaceWhite)
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = strings.edit,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = SurfaceWhite
+                        color = SurfaceWhite,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
