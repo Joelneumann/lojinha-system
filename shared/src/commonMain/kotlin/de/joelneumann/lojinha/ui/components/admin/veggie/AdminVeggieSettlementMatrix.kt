@@ -1113,6 +1113,12 @@ fun AdminVeggieSettlementMatrix(
                                                     )
                                                 }
 
+                                                val highlightZeroPrice = shouldHighlightMissingPrice(
+                                                    roundStatus = round.status,
+                                                    marketPriceInput = draftMarketPrices[rowInfo.productId],
+                                                    totalSpentInput = draftTotalSpent[rowInfo.productId]
+                                                )
+
                                                 // Market Unit Price Input
                                                 Box(
                                                     modifier = Modifier.width(COL_MARKET_PRICE_WIDTH).padding(horizontal = 4.dp),
@@ -1130,6 +1136,8 @@ fun AdminVeggieSettlementMatrix(
                                                         value = draftMarketPrices[rowInfo.productId] ?: "",
                                                         onValueChange = { onUpdateMarketUnitPrice(rowInfo.productId, it) },
                                                         placeholder = "0,00",
+                                                        isHighlighted = highlightZeroPrice,
+                                                        highlightColor = ColorWarningAmber,
                                                         fontSize = 12.5.sp,
                                                         focusRequester = priceFocusRequesters[rowInfo.productId],
                                                         prevFocusRequester = prevPriceReq,
@@ -1160,6 +1168,8 @@ fun AdminVeggieSettlementMatrix(
                                                         onValueChange = { onUpdateTotalSpent(rowInfo.productId, it) },
                                                         placeholder = "0,00",
                                                         isBold = true,
+                                                        isHighlighted = highlightZeroPrice,
+                                                        highlightColor = ColorWarningAmber,
                                                         fontSize = 12.5.sp,
                                                         focusRequester = spentFocusRequesters[rowInfo.productId],
                                                         prevFocusRequester = prevSpentReq,
@@ -1471,16 +1481,10 @@ fun AdminVeggieSettlementMatrix(
         val participantCount = livePreview?.customerSummaries?.size ?: 0
         val isSettledCorrection = round.status == VeggieRoundStatus.SETTLED
         val missingPriceCount = roundProductRows.count { rowInfo ->
-            val deliveredTotal = rowInfo.entriesByUserId.values.sumOf { entry ->
-                val draftText = draftActualQuantities[entry.id]
-                val parsed = if (draftText != null) {
-                    VeggieQuantityScaling.parseQuantityScaled(draftText, rowInfo.deliveryAllowDecimals)
-                } else null
-                parsed ?: entry.deliveredQuantityScaled
-            }
-            deliveredTotal > 0L &&
-                draftMarketPrices[rowInfo.productId].isNullOrBlank() &&
-                draftTotalSpent[rowInfo.productId].isNullOrBlank()
+            isProductPriceMissingOrZero(
+                marketPriceInput = draftMarketPrices[rowInfo.productId],
+                totalSpentInput = draftTotalSpent[rowInfo.productId]
+            )
         }
         val baseMessage = if (isSettledCorrection) {
             strings.confirmUpdateSettledRoundMsg(Formatting.formatBrl(totalAllCharged))
@@ -2353,6 +2357,33 @@ internal fun isDeliveredDifferentFromOrdered(
     return parsedDelivered != orderedQuantityScaled
 }
 
+/**
+ * Returns true when both Market Unit Price and Total Spent are empty or parse to <= 0 cents.
+ */
+internal fun isProductPriceMissingOrZero(
+    marketPriceInput: String?,
+    totalSpentInput: String?
+): Boolean {
+    val marketCents = marketPriceInput
+        ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
+        ?: 0L
+    val spentCents = totalSpentInput
+        ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
+        ?: 0L
+    return marketCents <= 0L && spentCents <= 0L
+}
+
+/**
+ * Highlights price fields only when the round is CLOSED or SETTLED and both price inputs are missing/0.
+ */
+internal fun shouldHighlightMissingPrice(
+    roundStatus: VeggieRoundStatus?,
+    marketPriceInput: String?,
+    totalSpentInput: String?
+): Boolean = roundStatus != null &&
+    roundStatus != VeggieRoundStatus.OPEN &&
+    isProductPriceMissingOrZero(marketPriceInput, totalSpentInput)
+
 @Composable
 private fun MatrixNumberInputField(
     value: String,
@@ -2361,6 +2392,7 @@ private fun MatrixNumberInputField(
     placeholder: String? = null,
     isBold: Boolean = false,
     isHighlighted: Boolean = false,
+    highlightColor: androidx.compose.ui.graphics.Color = AccentBlue,
     fontSize: TextUnit = 13.sp,
     textAlign: TextAlign = TextAlign.Center,
     focusRequester: FocusRequester? = null,
@@ -2397,10 +2429,10 @@ private fun MatrixNumberInputField(
     )
 
     // Use an opaque blend over SurfaceWhite so shadowElevation when focused doesn't bleed through
-    val containerColor = if (isHighlighted) lerp(SurfaceWhite, AccentBlue, 0.08f) else SurfaceWhite
+    val containerColor = if (isHighlighted) lerp(SurfaceWhite, highlightColor, 0.08f) else SurfaceWhite
     val borderColor = when {
         isFocused -> AccentNavy
-        isHighlighted -> AccentBlue
+        isHighlighted -> highlightColor
         else -> DividerBorder
     }
 

@@ -1063,7 +1063,7 @@ object PortugueseStrings : AppStrings {
     override val buyerSubtotalLabel = "Subtotal"
     override val buyerGrandTotalLabel = "Total Geral"
     override fun settleMissingPricesWarning(count: Int) =
-        "⚠️ Aviso: $count produto(s) entregue(s) ainda estão sem preço informado."
+        "⚠️ Aviso: $count produto(s) ainda estão sem preço informado ou com preço 0."
     override val buyerPdfUpToDateBadge = "PDF Atualizado"
     override val buyerPdfNotExportedBadge = "Ainda não exportado"
     override val adminBuyerPortalPdfNotExported = "Comprador: Não exportado"
