@@ -10,10 +10,10 @@ A local, offline-first Point-of-Sale (POS) and prepaid balance management system
 * **100% Offline-First Architecture:** Operates completely independently of an internet connection using local SQLite storage with WAL (Write-Ahead Logging) checkpointing via AndroidX Room.
 * **Dual Interface (Desktop Kiosk & Remote Web Portals):**
   * **Desktop POS Terminal:** Fullscreen Compose Multiplatform kiosk optimized for keyboard-wedge USB barcode scanners, Toledo Prix 3 Plus serial scales, and rapid touchscreen or mouse navigation.
-  * **Remote Web Admin, Customer & Supplier Portals (Kotlin/Wasm):** Embedded Ktor Netty server running on port `8080` (or `8081`) serving a production WebAssembly SPA over LAN, complete with `HttpOnly` session cookie authentication, brute-force rate limiting, real-time Server-Sent Events (SSE), Gzip compression, and RFC-compliant HTTP `ETag` / `Cache-Control` asset delivery.
+  * **Remote Web Admin, Customer, Supplier & Dining Hall Portals (Kotlin/Wasm):** Embedded Ktor Netty server running on port `8080` (or `8081`) serving a production WebAssembly SPA over LAN, complete with `HttpOnly` session cookie authentication, brute-force rate limiting, real-time Server-Sent Events (SSE), Gzip compression, and RFC-compliant HTTP `ETag` / `Cache-Control` asset delivery.
 * **Weekly Veggie Orders, Customer Portal & Supplier Portal:** End-to-end community produce ordering with dual-unit catalog products, automated weekly round opening, mobile-friendly **Customer Network Portal** self-ordering (PWA), a scoped **Supplier Portal** for market-run PDF downloads and live draft price entry, Largest Remainder proportional settlement, and Supplier / Worker / Order Form PDFs (see [Veggie Orders Guide](doc/VEGGIE_ORDERS.md)).
 * **Product Suggestions & Admin Notes:** Kiosk users can submit wishlist requests, restock suggestions, or messages to the administration directly from the shopping screen (via a lightbulb icon in the header). In addition, when a purchase depletes a product's stock to `0`, Lojinha automatically generates a localized **stock-zero system alert** (`STOCK_ZERO`). Admins can search, review, delete, or forward stock-zero alerts directly to the Shopping List in a dedicated Admin Notes tab with full CSV export support.
-* **Persistent Admin Shopping List & PDF Checklist Export:** Maintain a persistent restocking list across desktop and Web Admin with catalog-linked product search, custom items, live current-stock badges, inline editing, drag-and-drop reordering, weekly review status tracking (`New`, `Edited`, `Confirmed`, `Unadjusted`), and compact localized A4 PDF checklist export (localized filename such as `ShoppingList_<date>.pdf` / `Einkaufsliste_<date>.pdf` / `ListaDeCompras_<date>.pdf`).
+* **Persistent Admin Shopping List, Dining Hall Integration & PDF Checklist Export:** Maintain a unified persistent restocking list across desktop, Web Admin, and the **Dining Hall Portal** with source filters (`All`, `Lojinha`, `DiningHall`), catalog-linked product search, custom items, live current-stock badges, inline editing, drag-and-drop reordering, weekly review status tracking (`New`, `Edited`, `Confirmed`, `Unadjusted`), and compact localized A4 PDF checklist export (localized filename such as `ShoppingList_<date>.pdf` / `Einkaufsliste_<date>.pdf` / `ListaDeCompras_<date>.pdf`).
 * **Product History & Moving-Average Stock Tracking:** Inspect an item's paginated audit timeline combining purchases, cancellations, and manual stock adjustments with a running `Stock After` column, plus optional moving-average purchase price recalculation on restock.
 * **Printable PDF Transaction Statements:** Admins can generate and export localized A4 PDF account statements for any user directly from the desktop app or Web Admin. Features flexible date filters (Last 30/60/90 days, Current Month, All Time, or Custom Range), language selection (PT-BR, EN, DE), and one-click "Open PDF" / "Reveal in Folder" actions.
 * **Bulk Billing Lists:** Create recurring charge groups (fixed fees or variable usage) with per-user multiplier quantities and execute batch charges in a single atomic transaction.
@@ -171,18 +171,19 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * Edit modal with "Revert Changes" and unsaved changes tracking.
 
 #### 3. Shopping List Tab (`F3`)
+* **Source Filtering:** Filter entries by origin (`All`, `Lojinha`, or `DiningHall`) with live item counts per source.
 * **Search & Quick-Add Bar:** Type to search active catalog products (ranked autocomplete suggestions with `Tab`, `Up`/`Down`, and `Enter` keyboard selection) or press `Enter` / click **Add** to create a custom non-catalog item.
 * **Quantity & Duplicate Handling:** Adding an item opens a unit-aware quantity modal (`pcs` for piece goods, `kg` for weighted goods, or freeform text for custom items). If the product or custom item is already on the list, the modal warns and pre-fills the existing quantity to update it in place.
 * **Interactive List Management:**
   * Inline editing for both **Item / Product** name and **Quantity**, with `Tab` / `Shift+Tab` / `Enter` navigation across rows and automatic select-all on focus.
   * **Current Stock** column displaying live catalog stock (highlighted in crimson when stock is `<= 0`).
   * **Drag-and-Drop Reordering** via drag handles with persistent `sortOrder` synchronization across desktop and Web Admin.
-  * **Clear All** and per-row delete actions.
+  * **Clear All** and per-row delete actions (deleting `DiningHall` items requires confirmation in a modal).
 * **Weekly Review Lifecycle & Status Badges:**
   * Items track their review state relative to the previous PDF export (`New`, `Edited`, `Confirmed`, `Unadjusted`).
   * Existing items carried over from a previous export start as **Unadjusted** (`isPendingReview`) until edited or explicitly confirmed with the check toggle.
 * **Compact PDF Checklist Export:**
-  * Clicking **Export PDF** opens an approval dialog listing any remaining `Unadjusted` items before generating a compact, localized A4 checklist (localized filename by language, e.g., `ShoppingList_<date>.pdf`) with left-hand checkboxes, item names, current stock, and quantities (available on both Desktop and Web Admin download).
+  * Clicking **Export PDF** opens an approval dialog listing any remaining `Unadjusted` items (and allowing scope selection when a source filter is active) before generating a compact, localized A4 checklist (localized filename by language, e.g., `ShoppingList_<date>.pdf`) with left-hand checkboxes, item names, current stock, and quantities (available on both Desktop and Web Admin download).
   * Exporting commits the new baseline (`lastExportedName`, `lastExportedQuantity`) so items transition cleanly into the next weekly review cycle.
 
 #### 4. Users Tab (`F4`)
@@ -214,7 +215,7 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * **Non-Purchase Storno:** 1-click reversal of admin deposits and withdrawals.
 
 #### 8. Settings Tab (`F8`)
-* **Admin & Supplier Security:** Update the master admin password and the dynamic **Supplier Portal** login name (`buyerLoginName`, defaulting to `"Supplier"`, reserved against user names/nicknames) & password (`buyerPasswordHash`) with validation and confirmation prompts.
+* **Admin, Supplier & Dining Hall Security:** Update the master admin password, the dynamic **Supplier Portal** login name (`buyerLoginName`, defaulting to `"Supplier"`, reserved against user names/nicknames) & password (`buyerPasswordHash`), and the **Dining Hall Portal** login name (`diningHallLoginName`, defaulting to `"DiningHall"`) & password (`diningHallPasswordHash`) with validation and confirmation prompts.
 * **Veggie Orders Schedule & Defaults:** Configure automated weekly round opening (`veggieAutoOpenEnabled`, day of week, local time) and default Supplier/Transport fees.
 * **Scale (Prix 3 Plus Serial):** Enable and configure a local **Toledo Prix 3 Plus** serial/USB scale (port selection, baud rate, and live stability test readout; see [Scale Setup Guide](doc/SCALE_SETUP.md)).
 * **Pricing & Currency Exchange Rates:**
@@ -237,25 +238,26 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 
 ---
 
-## 🌐 Remote Web Admin Console, Customer Portal & Supplier Portal (Kotlin/Wasm)
+## 🌐 Remote Web Admin Console, Customer, Supplier & Dining Hall Portals (Kotlin/Wasm)
 
-The desktop application includes an integrated **Ktor Netty Web Server** serving a **Compose Multiplatform for Web (Kotlin/Wasm)** Single-Page Application for administrators, customers, and produce suppliers:
+The desktop application includes an integrated **Ktor Netty Web Server** serving a **Compose Multiplatform for Web (Kotlin/Wasm)** Single-Page Application for administrators, customers, produce suppliers, and dining hall staff:
 
 * **Automatic Binding:** Starts on `http://0.0.0.0:8080` (falls back to `8081` if busy) when the desktop kiosk launches.
-* **LAN Accessibility:** Any device (phone, tablet, PC) on the same local network can access the admin or customer portal via browser.
+* **LAN Accessibility:** Any device (phone, tablet, PC) on the same local network can access the portals via browser.
 * **Security & Hardening:**
-  * Native HTML login (`/login.html`) issuing `HttpOnly` session cookies (`lojinha_admin_session`, `lojinha_customer_session`, `lojinha_buyer_session`) with SHA-256 token hashing on the server.
+  * Native HTML login (`/login.html`) issuing `HttpOnly` session cookies (`lojinha_admin_session`, `lojinha_customer_session`, `lojinha_buyer_session`, `lojinha_dining_hall_session`) with SHA-256 token hashing on the server.
   * Tiered brute-force rate limiting (IP + account lockout) and strict `CSP` / `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy` headers.
   * Canonical path validation preventing path traversal attacks.
 * **Fast Asset Delivery & Caching:**
   * Automatic **Gzip compression** for Wasm, JS, and static assets when supported by the client.
   * RFC-compliant **`ETag` validation** and **`Cache-Control`** policies (1-year immutable caching for content-hashed `.wasm` chunks; `no-cache` with ETag revalidation for entry HTML/JS).
   * Deferred script loading for faster initial paint.
-* **Real-time Synchronization:** Built-in **Server-Sent Events (SSE)** endpoints (`/api/admin/events`, `/api/customer/events`, and `/api/buyer/events`) notify connected web clients whenever database changes occur on the kiosk or another client.
+* **Real-time Synchronization:** Built-in **Server-Sent Events (SSE)** endpoints (`/api/admin/events`, `/api/customer/events`, `/api/buyer/events`, and `/api/dining-hall/events`) notify connected web clients whenever database changes occur on the kiosk or another client.
 
-### 📱 Customer Network Portal & Supplier Portal (PWA)
+### 📱 Customer, Supplier & Dining Hall Portals (PWA)
 * **Veggie Ordering & Favorites:** Browse active produce items, toggle personal favorites, place or update orders during `OPEN` rounds, and inspect past round history.
 * **Supplier Portal (Market Run):** Optional password-protected role (`buyerPasswordHash`) allowing a supplier to download the Supplier Shopping List PDF for a `CLOSED` round and save draft market prices/operation fees directly into the Admin Settlement Matrix via live SSE sync.
+* **Dining Hall Portal:** Password-protected role (`diningHallPasswordHash`) for kitchen/dining hall staff to manage their categorized **Shopping List** (syncing directly into the Admin Shopping List under the `DiningHall` source with inline `Tab` quantity editing and collapsible category sections) and a reusable **Master List** with category management and CSV import/export.
 * **Account & Statements:** View live prepaid balance (with low/negative balance warning banners), paginated transaction history, and export A4 PDF account statements directly from the browser.
 * **Self-Service Settings & Notes:** Update personal nickname, PIN, language, secondary currency, and avatar, or submit product suggestions/notes to admins.
 * **Mobile UX:** Responsive layout with mobile keyboard/viewport handling to prevent horizontal viewport scrolling on iOS and Android browsers.

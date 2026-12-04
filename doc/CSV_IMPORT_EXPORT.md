@@ -160,3 +160,20 @@ In addition to scheduled CSV backup routines, Desktop and Web Admins can export 
 * `GET /api/admin/export/transactions.csv` — Full transaction ledger.
 * `GET /api/admin/export/veggie-products.csv` — Active & deactivated veggie products (excludes soft-deleted products).
 * `GET /api/admin/export/veggie-orders.csv` — All veggie rounds, order entries, and settlements.
+
+---
+
+## 🍽️ 6. Dining Hall Master List CSV Import & Export
+
+The **Dining Hall Portal** supports importing and exporting its reusable Master List via [`DiningHallMasterCsvParser`](../shared/src/commonMain/kotlin/de/joelneumann/lojinha/domain/service/DiningHallMasterCsvParser.kt).
+
+* **Export format (`Category,Product`):**
+  ```csv
+  Category,Product
+  Limpeza,Detergente
+  Alimentos,Arroz
+  ```
+* **Supported Import Formats:**
+  1. **2-column `Category,Product`** (or `Categoria,Produto` / `Categoria,Produtos` / `Category,Name`).
+  2. **3-column `Category,Quantity,Product`** (or `Categoria,Quant.,Produtos`).
+  3. **2-column sectioned `Quant.,Produtos`** where category headers appear as rows with an empty quantity column following a blank separator row.
