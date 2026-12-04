@@ -69,7 +69,7 @@ fun UserSelectionScreen(
         onSearchSubmitted = { isBarcodeScan ->
             viewModel.onSearchSubmitted(settings.globalMarkupPercent, isBarcodeScan = isBarcodeScan, onLoginSuccess = onUserLoggedIn)
         },
-        onUserClick = { user -> viewModel.onUserCardClicked(user, onUserLoggedIn) },
+        onUserClick = { user -> viewModel.onUserCardClicked(user, onLoginSuccess = onUserLoggedIn) },
         onPinChange = viewModel::updatePinInput,
         onPinSubmit = { viewModel.submitPin(settings.adminPasswordHash, onUserLoggedIn) },
         onPinDismiss = viewModel::cancelPinDialog,

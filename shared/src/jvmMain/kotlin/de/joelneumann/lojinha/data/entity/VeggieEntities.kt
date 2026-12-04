@@ -54,6 +54,7 @@ data class VeggieProductEntity(
     val deliveryUnitTypeId: String? = null,
     val imageFileName: String?,
     @ColumnInfo(defaultValue = "0") val excludeFromBuyerPdf: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val separateBuyerPdfPacking: Boolean = false,
     val isActive: Boolean,
     val isDeleted: Boolean,
     val updatedAt: Long
@@ -67,6 +68,7 @@ data class VeggieProductEntity(
         deliveryUnitTypeId = deliveryUnitTypeId,
         imageFileName = imageFileName,
         excludeFromBuyerPdf = excludeFromBuyerPdf,
+        separateBuyerPdfPacking = separateBuyerPdfPacking,
         isActive = isActive,
         isDeleted = isDeleted,
         updatedAt = updatedAt
@@ -82,6 +84,7 @@ data class VeggieProductEntity(
             deliveryUnitTypeId = product.deliveryUnitTypeId,
             imageFileName = product.imageFileName,
             excludeFromBuyerPdf = product.excludeFromBuyerPdf,
+            separateBuyerPdfPacking = product.separateBuyerPdfPacking,
             isActive = product.isActive,
             isDeleted = product.isDeleted,
             updatedAt = product.updatedAt

@@ -331,14 +331,14 @@ class UserSelectionViewModelTest {
         var loginCount = 0
         val onLogin: (User) -> Unit = { loginCount++ }
 
-        vm.onUserCardClicked(userAlice, onLogin)
+        vm.onUserCardClicked(userAlice, onLoginSuccess = onLogin)
         assertEquals(1, loginCount)
 
-        vm.onUserCardClicked(userCarlos, onLogin)
+        vm.onUserCardClicked(userCarlos, onLoginSuccess = onLogin)
         assertEquals(1, loginCount)
 
         vm.resetState()
-        vm.onUserCardClicked(userCarlos, onLogin)
+        vm.onUserCardClicked(userCarlos, onLoginSuccess = onLogin)
         assertEquals(2, loginCount)
     }
 

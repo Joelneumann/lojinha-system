@@ -727,7 +727,8 @@ fun App(
                                             val round = effectiveVeggieRepo.getRoundById(roundId)
                                                 ?: throw IllegalStateException("Round $roundId not found")
                                             val entries = effectiveVeggieRepo.getEntriesForRound(roundId)
-                                            val products = effectiveVeggieRepo.getAllVeggieProducts()
+                                            val products = effectiveVeggieRepo.getAllVeggieProductsIncludingDeleted()
+                                            val users = userRepository?.getAllUsers() ?: emptyList()
                                             val weekInfo = de.joelneumann.lojinha.ui.utils.IsoWeekUtils.fromEpochMillis(round.openedAt)
                                             val finalFile = writeVeggiePdfWithFallback(
                                                 defaultSaveDir = defaultSaveDir,
@@ -740,7 +741,8 @@ fun App(
                                                     round = round,
                                                     entries = entries,
                                                     language = language,
-                                                    products = products
+                                                    products = products,
+                                                    users = users
                                                 )
                                             }
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {

@@ -78,6 +78,7 @@ fun UserEditDialog(
     var selectedAvatar by remember(user.id, user.avatar) { mutableStateOf(user.avatar) }
     var requirePinOnKiosk by remember(user.id) { mutableStateOf(user.requirePinOnKiosk) }
     var barcodeBypassPin by remember(user.id) { mutableStateOf(user.barcodeBypassPin) }
+    var separateBuyerPdfPacking by remember(user.id) { mutableStateOf(user.separateBuyerPdfPacking) }
 
     val trimmedBarcode = remember(barcode) { barcode.trim() }
     val trimmedBarcodeNumber = remember(barcodeNumber) { barcodeNumber.trim() }
@@ -140,6 +141,7 @@ fun UserEditDialog(
             isPinChanged ||
             requirePinOnKiosk != user.requirePinOnKiosk ||
             barcodeBypassPin != user.barcodeBypassPin ||
+            separateBuyerPdfPacking != user.separateBuyerPdfPacking ||
             selectedLang != user.language ||
             selectedSecondaryCurrency != user.secondaryCurrency ||
             selectedAvatar != user.avatar ||
@@ -150,6 +152,7 @@ fun UserEditDialog(
         name.isNotBlank() || trimmedNickname.isNotEmpty() || pin.isNotBlank() || barcode.isNotBlank() || barcodeNumber.isNotBlank() ||
                 requirePinOnKiosk != user.requirePinOnKiosk ||
                 barcodeBypassPin != user.barcodeBypassPin ||
+                separateBuyerPdfPacking != user.separateBuyerPdfPacking ||
                 selectedLang != user.language || selectedSecondaryCurrency != user.secondaryCurrency || selectedAvatar != user.avatar
     } else {
         hasDialogChanges
@@ -213,6 +216,7 @@ fun UserEditDialog(
                 pin = finalPin,
                 requirePinOnKiosk = effectiveRequirePin,
                 barcodeBypassPin = effectiveBarcodeBypassPin,
+                separateBuyerPdfPacking = separateBuyerPdfPacking,
                 userBarcode = if (hasEffectiveBarcode) bCode else null,
                 userBarcodeNumber = if (hasEffectiveBarcode) bNum else null,
                 language = selectedLang,
@@ -273,6 +277,7 @@ fun UserEditDialog(
                                 selectedAvatar = user.avatar
                                 requirePinOnKiosk = user.requirePinOnKiosk
                                 barcodeBypassPin = user.barcodeBypassPin
+                                separateBuyerPdfPacking = user.separateBuyerPdfPacking
                                 shouldResetPin = false
                                 pin = ""
                                 barcode = user.userBarcode ?: ""
@@ -596,6 +601,35 @@ fun UserEditDialog(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Admin-only Veggie Buyer PDF Separate Packing toggle
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { separateBuyerPdfPacking = !separateBuyerPdfPacking }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Checkbox(
+                        checked = separateBuyerPdfPacking,
+                        onCheckedChange = { separateBuyerPdfPacking = it }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column {
+                        Text(
+                            text = strings.userSeparateBuyerPdfPackingLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryNavy
+                        )
+                        Text(
+                            text = strings.userSeparateBuyerPdfPackingDesc,
+                            fontSize = 11.5.sp,
+                            color = TextSecondaryMuted
+                        )
                     }
                 }
 

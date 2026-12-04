@@ -35,6 +35,7 @@ data class UserEntity(
     @ColumnInfo(defaultValue = "'#1E293B'") val avatarColor: String = "#1E293B",
     @ColumnInfo(defaultValue = "1") val requirePinOnKiosk: Boolean = true,
     @ColumnInfo(defaultValue = "0") val barcodeBypassPin: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val separateBuyerPdfPacking: Boolean = false,
     @ColumnInfo(defaultValue = "NULL") val nickname: String? = null
 ) {
 
@@ -62,6 +63,7 @@ data class UserEntity(
             userBarcodeNumber = safeBarcode.second,
             isActive = isActive,
             isDeleted = isDeleted,
+            separateBuyerPdfPacking = separateBuyerPdfPacking,
             avatar = UserAvatarConfig(
                 type = try { AvatarType.valueOf(avatarType) } catch (e: Exception) { AvatarType.INITIALS },
                 emoji = avatarEmoji,
@@ -87,7 +89,8 @@ data class UserEntity(
             avatarEmoji = user.avatar.emoji,
             avatarColor = user.avatar.colorHex,
             requirePinOnKiosk = user.requirePinOnKiosk,
-            barcodeBypassPin = user.barcodeBypassPin
+            barcodeBypassPin = user.barcodeBypassPin,
+            separateBuyerPdfPacking = user.separateBuyerPdfPacking
         )
     }
 }

@@ -155,11 +155,11 @@ class UserSelectionViewModel(
             val exactMatch = filtered.firstOrNull { it.name.trim().removeAccents().equals(query.removeAccents(), ignoreCase = true) }
             if (exactMatch != null) {
                 dismissFeedback()
-                onUserCardClicked(exactMatch, onLoginSuccess)
+                onUserCardClicked(exactMatch, onLoginSuccess = onLoginSuccess)
                 return@launch
             } else if (filtered.size == 1) {
                 dismissFeedback()
-                onUserCardClicked(filtered.first(), onLoginSuccess)
+                onUserCardClicked(filtered.first(), onLoginSuccess = onLoginSuccess)
                 return@launch
             }
 

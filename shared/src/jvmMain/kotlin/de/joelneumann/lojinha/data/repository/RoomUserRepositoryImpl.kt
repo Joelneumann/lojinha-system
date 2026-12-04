@@ -69,7 +69,8 @@ class RoomUserRepositoryImpl(
                 avatarEmoji = entity.avatarEmoji,
                 avatarColor = entity.avatarColor,
                 requirePinOnKiosk = entity.requirePinOnKiosk,
-                barcodeBypassPin = entity.barcodeBypassPin
+                barcodeBypassPin = entity.barcodeBypassPin,
+                separateBuyerPdfPacking = entity.separateBuyerPdfPacking
             )
             if (existing.name != entity.name) {
                 veggieOrderDao?.updateUserNameSnapshotInUnsettledRounds(entity.id, entity.name)

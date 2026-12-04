@@ -988,6 +988,11 @@ interface AppStrings {
     val veggieExcludeFromBuyerPdfLabel: String
     val veggieExcludeFromBuyerPdfHint: String
     val veggieExcludeFromBuyerPdfBadge: String
+    val veggieSeparateBuyerPdfPackingLabel: String
+    val veggieSeparateBuyerPdfPackingHint: String
+    val veggieSeparateBuyerPdfPackingBadge: String
+    val userSeparateBuyerPdfPackingLabel: String
+    val userSeparateBuyerPdfPackingDesc: String
     val exportCsv: String
     val csvExportSuccessTitle: String
     val csvExportSavedTo: String

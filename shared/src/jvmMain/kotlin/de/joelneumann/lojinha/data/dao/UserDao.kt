@@ -46,7 +46,8 @@ interface UserDao {
             avatarEmoji = :avatarEmoji, 
             avatarColor = :avatarColor,
             requirePinOnKiosk = :requirePinOnKiosk,
-            barcodeBypassPin = :barcodeBypassPin
+            barcodeBypassPin = :barcodeBypassPin,
+            separateBuyerPdfPacking = :separateBuyerPdfPacking
         WHERE id = :id
     """)
     suspend fun updateUserProfile(
@@ -64,7 +65,8 @@ interface UserDao {
         avatarEmoji: String,
         avatarColor: String,
         requirePinOnKiosk: Boolean = true,
-        barcodeBypassPin: Boolean = false
+        barcodeBypassPin: Boolean = false,
+        separateBuyerPdfPacking: Boolean = false
     )
 
     @Query("""

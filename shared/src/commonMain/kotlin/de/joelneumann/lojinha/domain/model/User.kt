@@ -26,6 +26,7 @@ data class User(
     val userBarcodeNumber: String? = null,
     val isActive: Boolean = true,
     val isDeleted: Boolean = false,
+    val separateBuyerPdfPacking: Boolean = false,
     val avatar: UserAvatarConfig = UserAvatarConfig()
 ) {
     init {

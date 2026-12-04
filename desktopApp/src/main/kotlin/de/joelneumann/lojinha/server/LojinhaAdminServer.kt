@@ -1537,9 +1537,10 @@ class LojinhaAdminServer(
                             val round = repo.getRoundById(id) ?: return@get call.respond(HttpStatusCode.NotFound)
                             val entries = repo.getEntriesForRound(id)
                             val products = repo.getAllVeggieProductsIncludingDeleted()
+                            val users = userRepository.getAllUsers()
                             val language = call.parseLanguageParam()
                             try {
-                                val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(round, entries, language, products)
+                                val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(round, entries, language, products, users = users)
                                 repo.markBuyerPdfExported(id, System.currentTimeMillis())
                                 val isoWeek = IsoWeekUtils.fromEpochMillis(round.openedAt)
                                 val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
@@ -1995,6 +1996,7 @@ class LojinhaAdminServer(
                         }
                         val entries = repo.getEntriesForRound(round.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val users = userRepository.getAllUsers()
                         val settlements = repo.getProductSettlementsForRound(round.id).map {
                             BuyerProductPriceDraft(
                                 productId = it.veggieProductId,
@@ -2010,7 +2012,8 @@ class LojinhaAdminServer(
                                 language = language,
                                 products = products,
                                 filledSettlements = settlements,
-                                filledBuyerOperationFeeCents = round.buyerOperationFeeCents
+                                filledBuyerOperationFeeCents = round.buyerOperationFeeCents,
+                                users = users
                             )
                             val isoWeek = IsoWeekUtils.fromEpochMillis(round.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
@@ -2032,9 +2035,10 @@ class LojinhaAdminServer(
                         }
                         val entries = repo.getEntriesForRound(activeRound.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val users = userRepository.getAllUsers()
                         val language = call.parseLanguageParam()
                         try {
-                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(activeRound, entries, language, products)
+                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(activeRound, entries, language, products, users = users)
                             repo.markBuyerPortalPdfExported(activeRound.id, System.currentTimeMillis())
                             val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
@@ -2057,6 +2061,7 @@ class LojinhaAdminServer(
                         }
                         val entries = repo.getEntriesForRound(activeRound.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val users = userRepository.getAllUsers()
                         val language = call.parseLanguageParam()
                         try {
                             val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
@@ -2070,7 +2075,8 @@ class LojinhaAdminServer(
                                         totalSpentCents = it.totalSpentCents?.coerceAtLeast(0L)
                                     )
                                 },
-                                filledBuyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L)
+                                filledBuyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L),
+                                users = users
                             )
                             val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
