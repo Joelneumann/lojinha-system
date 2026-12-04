@@ -170,14 +170,17 @@ class AdminUsersViewModel(
                     name = user.name.trim(),
                     nickname = user.nickname?.trim()?.ifBlank { null }
                 )
-                val currentBuyerLoginName = settingsRepository?.getSettings()?.effectiveBuyerLoginName
+                val latestSettings = settingsRepository?.getSettings()
+                val currentBuyerLoginName = latestSettings?.effectiveBuyerLoginName
                     ?: _buyerLoginName.value
+                val currentDiningHallLoginName = latestSettings?.effectiveDiningHallLoginName
+                    ?: SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
                 _buyerLoginName.value = currentBuyerLoginName
-                if (trimmedUser.name.isReservedAdminName(currentBuyerLoginName)) {
+                if (trimmedUser.name.isReservedAdminName(currentBuyerLoginName, currentDiningHallLoginName)) {
                     _userErrorMessage.value = I18n.get().userNameReservedAdmin(currentBuyerLoginName)
                     return@launch
                 }
-                if (trimmedUser.nickname?.isReservedAdminName(currentBuyerLoginName) == true) {
+                if (trimmedUser.nickname?.isReservedAdminName(currentBuyerLoginName, currentDiningHallLoginName) == true) {
                     _userErrorMessage.value = I18n.get().userNicknameReservedError(currentBuyerLoginName)
                     return@launch
                 }
@@ -238,14 +241,17 @@ class AdminUsersViewModel(
                 val allUsers = userRepository.getAllUsers()
                 val target = allUsers.find { it.id == userId }
                 if (target != null) {
-                    val currentBuyerLoginName = settingsRepository?.getSettings()?.effectiveBuyerLoginName
+                    val latestSettings = settingsRepository?.getSettings()
+                    val currentBuyerLoginName = latestSettings?.effectiveBuyerLoginName
                         ?: _buyerLoginName.value
+                    val currentDiningHallLoginName = latestSettings?.effectiveDiningHallLoginName
+                        ?: SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
                     _buyerLoginName.value = currentBuyerLoginName
-                    if (target.name.isReservedAdminName(currentBuyerLoginName)) {
+                    if (target.name.isReservedAdminName(currentBuyerLoginName, currentDiningHallLoginName)) {
                         _userErrorMessage.value = I18n.get().userNameReservedAdmin(currentBuyerLoginName)
                         return@launch
                     }
-                    if (target.nickname?.isReservedAdminName(currentBuyerLoginName) == true) {
+                    if (target.nickname?.isReservedAdminName(currentBuyerLoginName, currentDiningHallLoginName) == true) {
                         _userErrorMessage.value = I18n.get().userNicknameReservedError(currentBuyerLoginName)
                         return@launch
                     }

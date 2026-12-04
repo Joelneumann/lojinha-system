@@ -11,6 +11,8 @@ import de.joelneumann.lojinha.data.entity.AdminNoteEntity
 import de.joelneumann.lojinha.data.entity.BackupEntity
 import de.joelneumann.lojinha.data.entity.BillingListEntity
 import de.joelneumann.lojinha.data.entity.BillingListUserEntity
+import de.joelneumann.lojinha.data.entity.DiningHallCategoryEntity
+import de.joelneumann.lojinha.data.entity.DiningHallMasterItemEntity
 import de.joelneumann.lojinha.data.entity.ProductEntity
 import de.joelneumann.lojinha.data.entity.ProductStockAdjustmentEntity
 import de.joelneumann.lojinha.data.entity.SettingsEntity
@@ -469,6 +471,8 @@ class BackupRestoreService(
         val backupNotes = mutableListOf<AdminNoteEntity>()
         val backupStockAdjustments = mutableListOf<ProductStockAdjustmentEntity>()
         val backupShoppingListItems = mutableListOf<ShoppingListItemEntity>()
+        val backupDiningHallCategories = mutableListOf<DiningHallCategoryEntity>()
+        val backupDiningHallMasterItems = mutableListOf<DiningHallMasterItemEntity>()
         val backupVeggieUnitTypes = mutableListOf<VeggieUnitTypeEntity>()
         val backupVeggieProducts = mutableListOf<VeggieProductEntity>()
         val backupVeggieRounds = mutableListOf<VeggieOrderRoundEntity>()
@@ -671,6 +675,8 @@ class BackupRestoreService(
                     append(if (settingsColumns.contains("defaultveggietransportfeecents")) ", defaultVeggieTransportFeeCents" else ", 0")
                     append(if (settingsColumns.contains("buyerpasswordhash")) ", buyerPasswordHash" else ", ''")
                     append(if (settingsColumns.contains("buyerloginname")) ", buyerLoginName" else ", 'Buyer'")
+                    append(if (settingsColumns.contains("dininghallpasswordhash")) ", diningHallPasswordHash" else ", ''")
+                    append(if (settingsColumns.contains("dininghallloginname")) ", diningHallLoginName" else ", 'DiningHall'")
                     append(" FROM settings LIMIT 1")
                 }
 
@@ -711,7 +717,9 @@ class BackupRestoreService(
                             defaultVeggieBuyerFeeCents = if (stmt.isNull(27)) 0L else stmt.getLong(27),
                             defaultVeggieTransportFeeCents = if (stmt.isNull(28)) 0L else stmt.getLong(28),
                             buyerPasswordHash = if (stmt.isNull(29)) "" else stmt.getText(29),
-                            buyerLoginName = if (stmt.isNull(30)) SystemSettings.DEFAULT_BUYER_LOGIN_NAME else stmt.getText(30).trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME }
+                            buyerLoginName = if (stmt.isNull(30)) SystemSettings.DEFAULT_BUYER_LOGIN_NAME else stmt.getText(30).trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME },
+                            diningHallPasswordHash = if (stmt.isNull(31)) "" else stmt.getText(31),
+                            diningHallLoginName = if (stmt.isNull(32)) SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME else stmt.getText(32).trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
                         )
                     }
                 } finally {
@@ -850,9 +858,16 @@ class BackupRestoreService(
 
             // Read shopping_list_items
             if (tableNames.contains("shopping_list_items")) {
-                val stmt = connection.prepare(
-                    "SELECT id, productId, name, quantity, sortOrder, createdAt, lastExportedName, lastExportedQuantity, isConfirmedForCurrentExport FROM shopping_list_items"
-                )
+                val slColumns = getTableColumns(connection, "shopping_list_items")
+                val hasSource = slColumns.contains("source")
+                val hasCategory = slColumns.contains("category")
+                val slQuery = buildString {
+                    append("SELECT id, productId, name, quantity, sortOrder, createdAt, lastExportedName, lastExportedQuantity, isConfirmedForCurrentExport")
+                    append(if (hasSource) ", source" else ", 'LOJINHA'")
+                    append(if (hasCategory) ", category" else ", NULL")
+                    append(" FROM shopping_list_items")
+                }
+                val stmt = connection.prepare(slQuery)
                 try {
                     while (stmt.step()) {
                         backupShoppingListItems.add(
@@ -861,11 +876,52 @@ class BackupRestoreService(
                                 productId = if (stmt.isNull(1)) null else stmt.getText(1),
                                 name = stmt.getText(2),
                                 quantity = stmt.getText(3),
+                                source = if (stmt.isNull(9)) "LOJINHA" else stmt.getText(9),
+                                category = if (stmt.isNull(10)) null else stmt.getText(10),
                                 sortOrder = stmt.getLong(4).toInt(),
                                 createdAt = stmt.getLong(5),
                                 lastExportedName = if (stmt.isNull(6)) null else stmt.getText(6),
                                 lastExportedQuantity = if (stmt.isNull(7)) null else stmt.getText(7),
                                 isConfirmedForCurrentExport = stmt.getLong(8) != 0L
+                            )
+                        )
+                    }
+                } finally {
+                    stmt.close()
+                }
+            }
+
+            // Read dining_hall_categories
+            if (tableNames.contains("dining_hall_categories")) {
+                val stmt = connection.prepare("SELECT id, name, sortOrder, createdAt FROM dining_hall_categories")
+                try {
+                    while (stmt.step()) {
+                        backupDiningHallCategories.add(
+                            DiningHallCategoryEntity(
+                                id = stmt.getText(0),
+                                name = stmt.getText(1),
+                                sortOrder = stmt.getLong(2).toInt(),
+                                createdAt = stmt.getLong(3)
+                            )
+                        )
+                    }
+                } finally {
+                    stmt.close()
+                }
+            }
+
+            // Read dining_hall_master_items
+            if (tableNames.contains("dining_hall_master_items")) {
+                val stmt = connection.prepare("SELECT id, name, category, sortOrder, createdAt FROM dining_hall_master_items")
+                try {
+                    while (stmt.step()) {
+                        backupDiningHallMasterItems.add(
+                            DiningHallMasterItemEntity(
+                                id = stmt.getText(0),
+                                name = stmt.getText(1),
+                                category = if (stmt.isNull(2)) null else stmt.getText(2),
+                                sortOrder = stmt.getLong(3).toInt(),
+                                createdAt = stmt.getLong(4)
                             )
                         )
                     }
@@ -1080,6 +1136,8 @@ class BackupRestoreService(
                     db.productStockAdjustmentDao().deleteAllAdjustments()
                     db.adminNoteDao().deleteAllNotes()
                     db.shoppingListItemDao().deleteAllItems()
+                    db.diningHallMasterItemDao().deleteAllItems()
+                    db.diningHallCategoryDao().deleteAllCategories()
                     db.billingListDao().deleteAllBillingListUsers()
                     db.billingListDao().deleteAllBillingLists()
                     db.userDao().deleteAllUsers()
@@ -1103,6 +1161,8 @@ class BackupRestoreService(
                     backupNotes.forEach { db.adminNoteDao().insertNote(it) }
                     backupStockAdjustments.forEach { db.productStockAdjustmentDao().insertAdjustment(it) }
                     backupShoppingListItems.forEach { db.shoppingListItemDao().insertItem(it) }
+                    backupDiningHallCategories.forEach { db.diningHallCategoryDao().insertCategory(it) }
+                    backupDiningHallMasterItems.forEach { db.diningHallMasterItemDao().insertItem(it) }
 
                     val unitsToInsert = if (backupVeggieUnitTypes.isNotEmpty()) {
                         backupVeggieUnitTypes
@@ -1145,11 +1205,23 @@ class BackupRestoreService(
                         } else {
                             backupSettings.buyerLoginName.trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME }
                         }
+                        val finalDiningHallPassword = if (preserveCurrentAdminPassword && currentSettings != null) {
+                            currentSettings.diningHallPasswordHash
+                        } else {
+                            backupSettings.diningHallPasswordHash
+                        }
+                        val finalDiningHallLoginName = if (preserveCurrentAdminPassword && currentSettings != null) {
+                            currentSettings.diningHallLoginName.trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                        } else {
+                            backupSettings.diningHallLoginName.trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                        }
                         val finalSettings = if (preserveExistingRoutines && currentSettings != null) {
                             backupSettings.copy(
                                 adminPasswordHash = finalPassword,
                                 buyerPasswordHash = finalBuyerPassword,
                                 buyerLoginName = finalBuyerLoginName,
+                                diningHallPasswordHash = finalDiningHallPassword,
+                                diningHallLoginName = finalDiningHallLoginName,
                                 backupLocationPath = currentSettings.backupLocationPath,
                                 autoBackupEnabled = currentSettings.autoBackupEnabled,
                                 autoBackupFormat = currentSettings.autoBackupFormat,
@@ -1167,7 +1239,9 @@ class BackupRestoreService(
                             backupSettings.copy(
                                 adminPasswordHash = finalPassword,
                                 buyerPasswordHash = finalBuyerPassword,
-                                buyerLoginName = finalBuyerLoginName
+                                buyerLoginName = finalBuyerLoginName,
+                                diningHallPasswordHash = finalDiningHallPassword,
+                                diningHallLoginName = finalDiningHallLoginName
                             )
                         }
                         db.settingsDao().insertOrUpdateSettings(finalSettings)
@@ -1205,6 +1279,8 @@ class BackupRestoreService(
                     db.veggieOrderDao().insertOrUpdateUnitTypes(DatabaseFactory.defaultVeggieUnitTypes())
                     db.adminNoteDao().deleteAllNotes()
                     db.shoppingListItemDao().deleteAllItems()
+                    db.diningHallMasterItemDao().deleteAllItems()
+                    db.diningHallCategoryDao().deleteAllCategories()
                     db.billingListDao().deleteAllBillingListUsers()
                     db.billingListDao().deleteAllBillingLists()
                     db.productStockAdjustmentDao().deleteAllAdjustments()
@@ -1226,6 +1302,13 @@ class BackupRestoreService(
                                 ?: SystemSettings.DEFAULT_BUYER_LOGIN_NAME
                         } else {
                             SystemSettings.DEFAULT_BUYER_LOGIN_NAME
+                        },
+                        diningHallPasswordHash = if (preserveAdminPassword) existingSettings?.diningHallPasswordHash ?: "" else "",
+                        diningHallLoginName = if (preserveAdminPassword) {
+                            existingSettings?.diningHallLoginName?.trim()?.ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                                ?: SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
+                        } else {
+                            SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
                         },
                         globalMarkupPercent = 0.0,
                         usdExchangeRate = 0.18,

@@ -37,7 +37,9 @@ data class SettingsEntity(
     @ColumnInfo(defaultValue = "0") val defaultVeggieBuyerFeeCents: Long = 0L,
     @ColumnInfo(defaultValue = "0") val defaultVeggieTransportFeeCents: Long = 0L,
     @ColumnInfo(defaultValue = "''") val buyerPasswordHash: String = "",
-    @ColumnInfo(defaultValue = "'Buyer'") val buyerLoginName: String = SystemSettings.DEFAULT_BUYER_LOGIN_NAME
+    @ColumnInfo(defaultValue = "'Buyer'") val buyerLoginName: String = SystemSettings.DEFAULT_BUYER_LOGIN_NAME,
+    @ColumnInfo(defaultValue = "''") val diningHallPasswordHash: String = "",
+    @ColumnInfo(defaultValue = "'DiningHall'") val diningHallLoginName: String = SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME
 ) {
     fun toDomain(): SystemSettings = SystemSettings(
         adminPasswordHash = adminPasswordHash,
@@ -69,7 +71,9 @@ data class SettingsEntity(
         defaultVeggieBuyerFeeCents = defaultVeggieBuyerFeeCents,
         defaultVeggieTransportFeeCents = defaultVeggieTransportFeeCents,
         buyerPasswordHash = buyerPasswordHash,
-        buyerLoginName = buyerLoginName.trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME }
+        buyerLoginName = buyerLoginName.trim().ifBlank { SystemSettings.DEFAULT_BUYER_LOGIN_NAME },
+        diningHallPasswordHash = diningHallPasswordHash,
+        diningHallLoginName = diningHallLoginName.trim().ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
     )
 
     companion object {
@@ -104,7 +108,9 @@ data class SettingsEntity(
             defaultVeggieBuyerFeeCents = settings.defaultVeggieBuyerFeeCents,
             defaultVeggieTransportFeeCents = settings.defaultVeggieTransportFeeCents,
             buyerPasswordHash = settings.buyerPasswordHash,
-            buyerLoginName = settings.effectiveBuyerLoginName
+            buyerLoginName = settings.effectiveBuyerLoginName,
+            diningHallPasswordHash = settings.diningHallPasswordHash,
+            diningHallLoginName = settings.effectiveDiningHallLoginName
         )
     }
 }

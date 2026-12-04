@@ -48,6 +48,7 @@ import androidx.compose.ui.zIndex
 import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.ui.components.admin.AdminCountPill
 import de.joelneumann.lojinha.ui.components.admin.shoppinglist.ShoppingListExportApprovalDialog
@@ -62,6 +63,7 @@ import de.joelneumann.lojinha.ui.utils.pageDown
 import de.joelneumann.lojinha.ui.utils.pageUp
 import de.joelneumann.lojinha.ui.utils.safeRequestFocus
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
+import de.joelneumann.lojinha.ui.viewmodel.admin.ShoppingListSourceFilter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -69,7 +71,7 @@ import kotlinx.coroutines.yield
 @Composable
 fun AdminShoppingListTabScreen(
     viewModel: AdminShoppingListViewModel,
-    onExportPdf: ((Language) -> Unit)? = null,
+    onExportPdf: ((Language, ShoppingListSource?) -> Unit)? = null,
     onOpenExportedPdf: ((String) -> Unit)? = null,
     onRevealExportedFolder: ((String) -> Unit)? = null,
     onRegisterPageScroller: (((Boolean) -> Boolean) -> Unit)? = null,
@@ -79,7 +81,15 @@ fun AdminShoppingListTabScreen(
     val products by viewModel.products.collectAsState()
     val productsById by viewModel.productsById.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val sourceFilter by viewModel.sourceFilter.collectAsState()
     val pendingModal by viewModel.pendingModalRequest.collectAsState()
+
+    val filteredItems = remember(items, sourceFilter) {
+        val targetSource = sourceFilter.toSourceOrNull()
+        if (targetSource == null) items else items.filter { it.source == targetSource }
+    }
+    val lojinhaCount = remember(items) { items.count { it.source == ShoppingListSource.LOJINHA } }
+    val diningHallCount = remember(items) { items.count { it.source == ShoppingListSource.DINING_HALL } }
     val showExportApprovalDialog by viewModel.showExportApprovalDialog.collectAsState()
     val exportResultPath by viewModel.exportResultPath.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
@@ -90,12 +100,14 @@ fun AdminShoppingListTabScreen(
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteDiningHallItem by remember { mutableStateOf<ShoppingListItem?>(null) }
 
     // Drag-and-drop state
     var draggedItemId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableStateOf(0f) }
     var expectedLazyIndexAfterSwap by remember { mutableStateOf<Int?>(null) }
     val currentItemsState by rememberUpdatedState(items)
+    val currentFilteredItemsState by rememberUpdatedState(filteredItems)
 
     val trySwapDraggedItem: (String) -> Unit = { activeId ->
         val visibleItems = listState.layoutInfo.visibleItemsInfo.filter { it.key != "top-anchor" }
@@ -168,7 +180,7 @@ fun AdminShoppingListTabScreen(
 
     LaunchedEffect(onRegisterPageScroller, showClearAllConfirm, showExportApprovalDialog, errorMessage) {
         onRegisterPageScroller?.invoke { isDown ->
-            if (!showClearAllConfirm && !showExportApprovalDialog && errorMessage == null) {
+            if (!showClearAllConfirm && !showExportApprovalDialog && pendingDeleteDiningHallItem == null && errorMessage == null) {
                 coroutineScope.launch {
                     if (isDown) listState.pageDown() else listState.pageUp()
                 }
@@ -324,6 +336,41 @@ fun AdminShoppingListTabScreen(
                         },
                         modifier = Modifier.fillMaxHeight()
                     )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val filterOptions = listOf(
+                        Triple(ShoppingListSourceFilter.ALL, "${strings.shoppingListFilterAll} (${items.size})", PrimaryNavy),
+                        Triple(ShoppingListSourceFilter.LOJINHA, "${strings.shoppingListFilterLojinha} ($lojinhaCount)", AccentNavy),
+                        Triple(ShoppingListSourceFilter.DINING_HALL, "${strings.shoppingListFilterDiningHall} ($diningHallCount)", ColorSuccessEmerald)
+                    )
+                    filterOptions.forEach { (option, label, activeColor) ->
+                        val selected = sourceFilter == option
+                        Surface(
+                            onClick = { viewModel.setSourceFilter(option) },
+                            color = if (selected) activeColor else SurfaceWhite,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) activeColor else DividerBorder),
+                            modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) SurfaceWhite else PrimaryNavy,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -507,7 +554,7 @@ fun AdminShoppingListTabScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Column Headers
-        if (items.isNotEmpty() && !isCompact) {
+        if (filteredItems.isNotEmpty() && !isCompact) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -544,7 +591,7 @@ fun AdminShoppingListTabScreen(
 
         // Main List Content
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (items.isEmpty()) {
+            if (filteredItems.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -578,17 +625,16 @@ fun AdminShoppingListTabScreen(
                     items.associate { it.id to FocusRequester() }
                 }
                 val focusQuantityAt: (Int) -> Unit = { targetIndex ->
-                    if (targetIndex in currentItemsState.indices) {
-                        val targetId = currentItemsState[targetIndex].id
+                    val list = currentFilteredItemsState
+                    if (targetIndex in list.indices) {
+                        val targetId = list[targetIndex].id
                         val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.key == targetId }
-                        if (isVisible) {
-                            try { qtyFocusRequesters[targetId]?.requestFocus() } catch (_: Exception) {}
-                        } else {
-                            coroutineScope.launch {
+                        coroutineScope.launch {
+                            if (!isVisible) {
                                 listState.scrollToItem(targetIndex + 1)
                                 yield()
-                                qtyFocusRequesters[targetId]?.safeRequestFocus()
                             }
+                            qtyFocusRequesters[targetId]?.safeRequestFocus()
                         }
                     }
                 }
@@ -605,7 +651,7 @@ fun AdminShoppingListTabScreen(
                     }
 
                     itemsIndexed(
-                        items = items,
+                        items = filteredItems,
                         key = { _, item -> item.id }
                     ) { index, item ->
                         val isDragging = draggedItemId == item.id
@@ -621,7 +667,7 @@ fun AdminShoppingListTabScreen(
                             onFocusOwnQty = { focusQuantityAt(index) },
                             onTabQuantity = { reverse ->
                                 val targetIndex = if (reverse) index - 1 else index + 1
-                                if (targetIndex in currentItemsState.indices) {
+                                if (targetIndex in currentFilteredItemsState.indices) {
                                     focusQuantityAt(targetIndex)
                                 } else {
                                     focusManager.clearFocus()
@@ -669,7 +715,11 @@ fun AdminShoppingListTabScreen(
                             },
                             onDeleteItem = {
                                 focusManager.clearFocus()
-                                viewModel.deleteItem(item.id)
+                                if (item.source == ShoppingListSource.DINING_HALL) {
+                                    pendingDeleteDiningHallItem = item
+                                } else {
+                                    viewModel.deleteItem(item.id)
+                                }
                             }
                         )
                     }
@@ -702,14 +752,30 @@ fun AdminShoppingListTabScreen(
         )
     }
 
+    pendingDeleteDiningHallItem?.let { itemToDelete ->
+        ConfirmationDialog(
+            title = strings.shoppingListDeleteDiningHallTitle,
+            message = strings.shoppingListDeleteDiningHallMsg(itemToDelete.name),
+            confirmText = strings.delete,
+            cancelText = strings.cancel,
+            onDismiss = { pendingDeleteDiningHallItem = null },
+            onConfirm = {
+                pendingDeleteDiningHallItem = null
+                viewModel.deleteItem(itemToDelete.id)
+            },
+            confirmButtonColor = ColorDangerCrimson
+        )
+    }
+
     if (showExportApprovalDialog) {
         ShoppingListExportApprovalDialog(
             items = items,
             productsById = productsById,
+            activeSourceFilter = sourceFilter.toSourceOrNull(),
             onDismiss = { viewModel.dismissExportApprovalDialog() },
-            onConfirmExport = {
+            onConfirmExport = { selectedScope ->
                 viewModel.dismissExportApprovalDialog()
-                onExportPdf?.invoke(LanguageManager.currentLanguage)
+                onExportPdf?.invoke(LanguageManager.currentLanguage, selectedScope)
             }
         )
     }
@@ -1063,6 +1129,60 @@ private fun ShoppingListRowCard(
         }
     }
 
+    val sourcePill: @Composable () -> Unit = {
+        val isDiningHall = item.source == ShoppingListSource.DINING_HALL
+        val badgeColor = if (isDiningHall) ColorSuccessEmerald else AccentNavy
+        val badgeText = if (isDiningHall) strings.diningHallSourceBadge else strings.lojinhaSourceBadge
+        Surface(
+            color = badgeColor.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.width(92.dp)
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    val nameWithCategoryBox: @Composable (Modifier) -> Unit = { mod ->
+        val cat = item.category?.trim()?.takeIf { it.isNotBlank() }
+        Row(
+            modifier = mod,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            nameBox(Modifier.weight(1f))
+            if (cat != null) {
+                Surface(
+                    color = SurfaceContainerLight,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, DividerBorder),
+                    modifier = Modifier.widthIn(max = 140.dp)
+                ) {
+                    Text(
+                        text = cat,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextSecondaryMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+
     val statusPill: @Composable () -> Unit = {
         Surface(
             color = statusColor.copy(alpha = 0.14f),
@@ -1160,7 +1280,13 @@ private fun ShoppingListRowCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     dragHandle()
-                    nameBox(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        nameWithCategoryBox(Modifier.fillMaxWidth())
+                        sourcePill()
+                    }
                     deleteBtn()
                 }
                 Row(
@@ -1183,9 +1309,10 @@ private fun ShoppingListRowCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 dragHandle()
-                nameBox(Modifier.weight(1f))
-                stockBox(Modifier.width(105.dp))
-                qtyBox(Modifier.width(170.dp))
+                nameWithCategoryBox(Modifier.weight(1f))
+                sourcePill()
+                stockBox(Modifier.width(95.dp))
+                qtyBox(Modifier.width(155.dp))
                 statusPill()
                 confirmSlot()
                 deleteBtn()
@@ -1292,12 +1419,14 @@ private fun InlineSelectAllTextField(
                         }
                         Key.Tab -> {
                             selectAllPending = false
+                            suppressNextBlurCommit = true
                             onCommit(false)
                             onTabNavigate(event.isShiftPressed)
                             true
                         }
                         Key.Enter, Key.NumPadEnter -> {
                             selectAllPending = false
+                            suppressNextBlurCommit = true
                             onEnterAction()
                             true
                         }

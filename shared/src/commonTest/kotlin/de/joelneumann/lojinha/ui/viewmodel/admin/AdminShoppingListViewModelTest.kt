@@ -47,7 +47,7 @@ class AdminShoppingListViewModelTest {
             checkFailure()
             val existing = itemsFlow.value.find {
                 (item.id.isNotBlank() && it.id == item.id) ||
-                    (item.productId != null && it.productId == item.productId)
+                    (it.source == item.source && item.productId != null && it.productId == item.productId)
             }
             itemsFlow.value = if (existing != null) {
                 itemsFlow.value.map {
@@ -81,6 +81,11 @@ class AdminShoppingListViewModelTest {
         override suspend fun deleteItem(id: String) {
             checkFailure()
             itemsFlow.value = itemsFlow.value.filter { it.id != id }
+        }
+
+        override suspend fun clearItemsBySource(source: ShoppingListSource) {
+            checkFailure()
+            itemsFlow.value = itemsFlow.value.filter { it.source != source }
         }
 
         override suspend fun clearAllItems() {
@@ -391,6 +396,7 @@ class AdminShoppingListViewModelTest {
             override suspend fun unconfirmItem(id: String) = throw kotlinx.coroutines.CancellationException("cancelled")
             override suspend fun updateItemsOrder(items: List<ShoppingListItem>) = throw kotlinx.coroutines.CancellationException("cancelled")
             override suspend fun deleteItem(id: String) = throw kotlinx.coroutines.CancellationException("cancelled")
+            override suspend fun clearItemsBySource(source: ShoppingListSource) = throw kotlinx.coroutines.CancellationException("cancelled")
             override suspend fun clearAllItems() = throw kotlinx.coroutines.CancellationException("cancelled")
             override suspend fun commitExportBaseline() {}
         }

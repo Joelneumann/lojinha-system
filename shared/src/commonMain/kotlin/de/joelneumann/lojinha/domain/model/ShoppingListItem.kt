@@ -8,6 +8,8 @@ data class ShoppingListItem(
     val productId: String? = null,
     val name: String,
     val quantity: String,
+    val source: ShoppingListSource = ShoppingListSource.LOJINHA,
+    val category: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Long = 0L,
     val lastExportedName: String? = null,

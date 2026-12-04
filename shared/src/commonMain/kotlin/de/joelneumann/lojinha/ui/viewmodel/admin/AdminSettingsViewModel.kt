@@ -18,6 +18,7 @@ import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.utils.PlatformFile
 import de.joelneumann.lojinha.ui.utils.findUserIdentifierConflict
 import de.joelneumann.lojinha.ui.utils.isReservedAdminOnlyName
+import de.joelneumann.lojinha.ui.utils.normalizeUserName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -232,6 +233,23 @@ class AdminSettingsViewModel(
                 _errorMessage.value = I18n.get().buyerLoginNameReservedAdminError
                 return@launch
             }
+            val cleanDiningHallName = newSettings.diningHallLoginName.trim()
+            if (cleanDiningHallName.isBlank()) {
+                _errorMessage.value = I18n.get().diningHallLoginNameEmptyError
+                return@launch
+            }
+            if (cleanDiningHallName.length > SystemSettings.MAX_DINING_HALL_LOGIN_NAME_LENGTH) {
+                _errorMessage.value = I18n.get().diningHallLoginNameTooLongError
+                return@launch
+            }
+            if (cleanDiningHallName.isReservedAdminOnlyName()) {
+                _errorMessage.value = I18n.get().diningHallLoginNameReservedAdminError
+                return@launch
+            }
+            if (cleanBuyerName.normalizeUserName() == cleanDiningHallName.normalizeUserName()) {
+                _errorMessage.value = I18n.get().diningHallLoginNameConflictBuyerError
+                return@launch
+            }
             val currentUsers = userRepository?.getAllUsers() ?: _users.value
             val conflictUser = findUserIdentifierConflict(
                 candidateIdentifier = cleanBuyerName,
@@ -242,7 +260,21 @@ class AdminSettingsViewModel(
                 _errorMessage.value = I18n.get().buyerLoginNameDuplicateUserError(conflictUser.name)
                 return@launch
             }
-            settingsRepository.updateSettings(newSettings.copy(buyerLoginName = cleanBuyerName))
+            val diningHallConflictUser = findUserIdentifierConflict(
+                candidateIdentifier = cleanDiningHallName,
+                excludeUserId = "",
+                allUsers = currentUsers
+            )
+            if (diningHallConflictUser != null) {
+                _errorMessage.value = I18n.get().diningHallLoginNameDuplicateUserError(diningHallConflictUser.name)
+                return@launch
+            }
+            settingsRepository.updateSettings(
+                newSettings.copy(
+                    buyerLoginName = cleanBuyerName,
+                    diningHallLoginName = cleanDiningHallName
+                )
+            )
             _statusMessage.value = I18n.get().statusSystemSettingsUpdated
         }
     }

@@ -3,6 +3,7 @@ package de.joelneumann.lojinha.data.repository
 import de.joelneumann.lojinha.data.dao.ShoppingListItemDao
 import de.joelneumann.lojinha.data.entity.ShoppingListItemEntity
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.repository.ShoppingListRepository
 import de.joelneumann.lojinha.util.AppLogger
 import kotlinx.coroutines.flow.Flow
@@ -37,15 +38,18 @@ class RoomShoppingListRepositoryImpl(
             val all = dao.getAllItems()
             val trimmedName = item.name.trim()
             val trimmedQty = item.quantity.trim()
+            val targetSource = item.source.name
+            val cleanCategory = item.category?.trim()?.ifBlank { null }
             val existing = item.id.takeIf { it.isNotBlank() }?.let { id -> all.find { it.id == id } }
-                ?: item.productId?.let { pid -> all.find { it.productId == pid } }
-                ?: all.find { it.productId == null && it.name.equals(trimmedName, ignoreCase = true) }
+                ?: item.productId?.let { pid -> all.find { it.source == targetSource && it.productId == pid } }
+                ?: all.find { it.source == targetSource && it.productId == null && it.name.equals(trimmedName, ignoreCase = true) }
 
             if (existing != null) {
                 val updated = existing.copy(
                     productId = existing.productId ?: item.productId,
                     name = trimmedName,
                     quantity = trimmedQty,
+                    category = cleanCategory ?: existing.category,
                     isConfirmedForCurrentExport = true
                 )
                 dao.updateItem(updated)
@@ -56,6 +60,8 @@ class RoomShoppingListRepositoryImpl(
                     productId = item.productId,
                     name = trimmedName,
                     quantity = trimmedQty,
+                    source = targetSource,
+                    category = cleanCategory,
                     sortOrder = nextOrder,
                     createdAt = if (item.createdAt <= 0L) System.currentTimeMillis() else item.createdAt,
                     lastExportedName = null,
@@ -75,11 +81,15 @@ class RoomShoppingListRepositoryImpl(
                 AppLogger.warn(TAG, "Skipping updateItem: item '${item.id}' not found")
                 return@withLock
             }
+            val cleanName = item.name.trim()
+            val cleanQty = item.quantity.trim()
+            val cleanCategory = item.category?.trim()?.ifBlank { null }
             val updated = existing.copy(
-                name = item.name.trim(),
-                quantity = item.quantity.trim(),
+                name = cleanName,
+                quantity = cleanQty,
+                category = cleanCategory,
                 isConfirmedForCurrentExport = item.isConfirmedForCurrentExport ||
-                    (existing.name != item.name.trim() || existing.quantity != item.quantity.trim())
+                    (existing.name != cleanName || existing.quantity != cleanQty)
             )
             dao.updateItem(updated)
             onDataChanged?.invoke()
@@ -116,6 +126,14 @@ class RoomShoppingListRepositoryImpl(
     override suspend fun deleteItem(id: String) {
         writeMutex.withLock {
             dao.deleteItemById(id)
+            onDataChanged?.invoke()
+        }
+    }
+
+    override suspend fun clearItemsBySource(source: ShoppingListSource) {
+        writeMutex.withLock {
+            dao.deleteItemsBySource(source.name)
+            AppLogger.info(TAG, "Cleared shopping list items for source=${source.name}")
             onDataChanged?.invoke()
         }
     }

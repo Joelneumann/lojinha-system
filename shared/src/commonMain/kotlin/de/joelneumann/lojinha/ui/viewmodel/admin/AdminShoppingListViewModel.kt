@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.domain.repository.AdminNoteRepository
 import de.joelneumann.lojinha.domain.repository.ProductRepository
@@ -22,6 +23,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+enum class ShoppingListSourceFilter {
+    ALL,
+    LOJINHA,
+    DINING_HALL;
+
+    fun toSourceOrNull(): ShoppingListSource? = when (this) {
+        ALL -> null
+        LOJINHA -> ShoppingListSource.LOJINHA
+        DINING_HALL -> ShoppingListSource.DINING_HALL
+    }
+}
 
 data class ShoppingListModalRequest(
     val product: Product? = null,
@@ -47,6 +60,9 @@ class AdminShoppingListViewModel(
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _sourceFilter = MutableStateFlow(ShoppingListSourceFilter.ALL)
+    val sourceFilter: StateFlow<ShoppingListSourceFilter> = _sourceFilter.asStateFlow()
 
     private val _pendingModalRequest = MutableStateFlow<ShoppingListModalRequest?>(null)
     val pendingModalRequest: StateFlow<ShoppingListModalRequest?> = _pendingModalRequest.asStateFlow()
@@ -104,13 +120,18 @@ class AdminShoppingListViewModel(
         _searchQuery.value = query
     }
 
+    fun setSourceFilter(filter: ShoppingListSourceFilter) {
+        _sourceFilter.value = filter
+    }
+
     fun getMatchingProducts(query: String): List<Product> {
         return _products.value.filterAndRankProducts(query).take(8)
     }
 
     fun requestAddProduct(product: Product, sourceNoteId: String? = null) {
-        val existing = _items.value.find { it.productId == product.id }
-            ?: _items.value.find { it.name.equals(product.name, ignoreCase = true) }
+        val lojinhaItems = _items.value.filter { it.source == ShoppingListSource.LOJINHA }
+        val existing = lojinhaItems.find { it.productId == product.id }
+            ?: lojinhaItems.find { it.name.equals(product.name, ignoreCase = true) }
         _pendingModalRequest.value = ShoppingListModalRequest(
             product = product,
             customName = product.name,
@@ -126,7 +147,8 @@ class AdminShoppingListViewModel(
         if (matchedProduct != null) {
             requestAddProduct(matchedProduct, sourceNoteId = noteId)
         } else {
-            val existing = _items.value.find { it.name.equals(trimmed, ignoreCase = true) }
+            val lojinhaItems = _items.value.filter { it.source == ShoppingListSource.LOJINHA }
+            val existing = lojinhaItems.find { it.name.equals(trimmed, ignoreCase = true) }
             _pendingModalRequest.value = ShoppingListModalRequest(
                 product = null,
                 customName = trimmed,
@@ -140,11 +162,12 @@ class AdminShoppingListViewModel(
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
         val matchedProduct = if (forceCustom) null else _products.value.find { it.name.equals(trimmed, ignoreCase = true) }
+        val lojinhaItems = _items.value.filter { it.source == ShoppingListSource.LOJINHA }
         val existing = if (matchedProduct != null) {
-            _items.value.find { it.productId == matchedProduct.id }
-                ?: _items.value.find { it.name.equals(matchedProduct.name, ignoreCase = true) }
+            lojinhaItems.find { it.productId == matchedProduct.id }
+                ?: lojinhaItems.find { it.name.equals(matchedProduct.name, ignoreCase = true) }
         } else {
-            _items.value.find { it.productId == null && it.name.equals(trimmed, ignoreCase = true) }
+            lojinhaItems.find { it.productId == null && it.name.equals(trimmed, ignoreCase = true) }
         }
         _pendingModalRequest.value = ShoppingListModalRequest(
             product = matchedProduct,
@@ -198,6 +221,7 @@ class AdminShoppingListViewModel(
                         productId = product?.id,
                         name = cleanName,
                         quantity = formattedQuantity,
+                        source = ShoppingListSource.LOJINHA,
                         sortOrder = nextOrder,
                         createdAt = currentTimeMillis(),
                         lastExportedName = null,
@@ -236,7 +260,12 @@ class AdminShoppingListViewModel(
         return true
     }
 
-    fun updateItemInPlace(id: String, newName: String, newQuantity: String, confirm: Boolean = false) {
+    fun updateItemInPlace(
+        id: String,
+        newName: String,
+        newQuantity: String,
+        confirm: Boolean = false
+    ) {
         val current = _items.value.find { it.id == id } ?: return
         val unitType = current.productId?.let { _productsById.value[it]?.unitType }
         val cleanName = newName.trim().ifBlank { current.name }
@@ -324,10 +353,18 @@ class AdminShoppingListViewModel(
     }
 
     fun clearAllItems() {
+        val targetSource = _sourceFilter.value.toSourceOrNull()
         val previousItems = _items.value
-        _items.value = emptyList()
-        runOptimisticMutation("clear items", previousItems) {
-            shoppingListRepository.clearAllItems()
+        if (targetSource == null) {
+            _items.value = emptyList()
+            runOptimisticMutation("clear items", previousItems) {
+                shoppingListRepository.clearAllItems()
+            }
+        } else {
+            _items.value = _items.value.filter { it.source != targetSource }
+            runOptimisticMutation("clear items for $targetSource", previousItems) {
+                shoppingListRepository.clearItemsBySource(targetSource)
+            }
         }
     }
 
@@ -357,7 +394,8 @@ class AdminShoppingListViewModel(
         _showExportApprovalDialog.value = false
     }
 
-    fun markExportedLocally() {
+    fun markExportedLocally(filterSource: ShoppingListSource? = null) {
+        if (filterSource != null) return
         _items.value = _items.value.map {
             it.copy(
                 lastExportedName = it.name,
@@ -462,7 +500,10 @@ class AdminShoppingListViewModel(
                         "$whole,${rem.toString().padStart(3, '0').trimEnd('0')}"
                     }
                 }
-                null -> trimmed
+                null -> {
+                    val numeric = trimmed.replace(',', '.').toDoubleOrNull()
+                    if (numeric != null && numeric <= 0.0) null else trimmed
+                }
             }
         }
     }

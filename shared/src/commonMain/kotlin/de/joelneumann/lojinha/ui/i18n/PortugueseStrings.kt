@@ -1112,6 +1112,71 @@ object PortugueseStrings : AppStrings {
     override val scaleInputOffLabel = "Entrada DESLIGADA (Manual)"
     override val scaleReadyCellLabel = "Pronta p/ célula"
     override val scaleNonWeightCellHint = "Célula não pesável"
+
+    // Dining Hall Login Settings & Portal
+    override val diningHallPasswordTitle = "Login do Portal do Refeitório"
+    override fun diningHallPasswordSubtitle(diningHallLoginName: String) =
+        "Permite acesso web à Lista de Compras e Lista Mestra do Refeitório com o usuário \"$diningHallLoginName\"."
+    override val diningHallLoginNameLabel = "Usuário de Login do Refeitório"
+    override val diningHallLoginNamePlaceholder = "DiningHall"
+    override val diningHallLoginNameEmptyError = "O usuário do Refeitório não pode ficar vazio"
+    override val diningHallLoginNameTooLongError = "O usuário do Refeitório não pode exceder 50 caracteres"
+    override val diningHallLoginNameReservedAdminError = "O usuário do Refeitório não pode ser \"Admin\""
+    override fun diningHallLoginNameDuplicateUserError(userName: String) =
+        "O usuário do Refeitório conflita com o usuário \"$userName\""
+    override val diningHallLoginNameConflictBuyerError =
+        "O usuário do Refeitório não pode ser igual ao usuário do Comprador"
+    override val diningHallPasswordPlaceholder = "Nova senha do Refeitório"
+    override val diningHallPasswordConfiguredBadge = "Configurada"
+    override val diningHallPasswordNotConfiguredBadge = "Não configurada"
+    override val clearDiningHallPasswordBtn = "Limpar Senha"
+    override val diningHallPortalTitle = "Refeitório — Lista de Compras"
+    override val diningHallTabShoppingList = "Lista de Compras"
+    override val diningHallTabMasterList = "Lista Mestra"
+    override val diningHallSourceBadge = "Refeitório"
+    override val lojinhaSourceBadge = "Lojinha"
+    override val shoppingListFilterAll = "Todos"
+    override val shoppingListFilterLojinha = "Lojinha"
+    override val shoppingListFilterDiningHall = "Refeitório"
+    override val shoppingListEstimatedTotalLabel = "Total Est."
+    override val shoppingListEstimatedPricePlaceholder = "Est. R$"
+    override val shoppingListCategoryPlaceholder = "Categoria (opcional)"
+    override val shoppingListUncategorizedLabel = "Sem categoria"
+    override val shoppingListExportScopeTitle = "Escopo da Exportação"
+    override fun shoppingListExportFilteredOnlyOption(sourceLabel: String, count: Int) =
+        "Somente $sourceLabel ($count itens)"
+    override fun shoppingListExportAllOption(count: Int) =
+        "Todos os itens ($count itens)"
+    override val diningHallMasterSelectAll = "Selecionar Tudo"
+    override val diningHallMasterDeselectAll = "Desmarcar Tudo"
+    override fun diningHallMasterAddSelectedBtn(count: Int) = "Adicionar ($count) à Lista"
+    override val diningHallMasterAddSingleBtn = "+ Adicionar"
+    override val diningHallMasterDefaultQtyPlaceholder = "Qtd. Padrão"
+    override val diningHallMasterImportCsvBtn = "Importar CSV"
+    override val diningHallMasterExportCsvBtn = "Exportar CSV"
+    override fun diningHallMasterCsvImportedToast(imported: Int, skipped: Int) =
+        "$imported itens importados ($skipped ignorados)"
+    override val diningHallMasterEmptyTitle = "Lista Mestra vazia"
+    override val diningHallMasterEmptyHint = "Adicione produtos da Lojinha ou itens personalizados acima, ou importe um CSV."
+    override val diningHallManageCategoriesBtn = "Categorias"
+    override val diningHallManageCategoriesTitle = "Gerenciar Categorias (Seções)"
+    override val diningHallNewCategoryPlaceholder = "Nome da nova categoria"
+    override val diningHallAddCategoryBtn = "Adicionar"
+    override val diningHallNoCategoriesHint = "Nenhuma categoria configurada. Adicione seções como Limpeza, Alimentos, Açougue..."
+    override val diningHallDeleteCategoryTitle = "Excluir Categoria"
+    override fun diningHallDeleteCategoryMsg(categoryName: String) =
+        "Tem certeza que deseja excluir a categoria \"$categoryName\"?"
+    override fun diningHallDeleteCategoryInUseWarning(categoryName: String, count: Int) =
+        "Atenção: \"$categoryName\" está sendo usada por $count item(ns). Excluir fará com que esses itens fiquem sem categoria."
+    override val diningHallEditMasterItemTitle = "Editar Item da Lista Mestra"
+    override val diningHallMasterItemNameLabel = "Nome do Item"
+    override val diningHallMasterItemCategoryLabel = "Categoria"
+    override val diningHallMasterItemEstPriceLabel = "Preço Estimado (R$)"
+    override fun diningHallDeleteSelectedBtn(count: Int) = "Excluir Selecionados ($count)"
+    override fun diningHallDeleteSelectedMsg(count: Int) = "Excluir os $count itens selecionados da lista de compras?"
+    override val shoppingListDeleteDiningHallTitle = "Excluir Item do Refeitório"
+    override fun shoppingListDeleteDiningHallMsg(itemName: String) =
+        "Tem certeza que deseja excluir \"$itemName\" da lista de compras do Refeitório?"
 }
 
 

@@ -5,6 +5,7 @@ import com.lowagie.text.pdf.*
 import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
+import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.utils.Formatting
@@ -41,6 +42,8 @@ object ShoppingListPdfGenerator {
     private data class ShoppingListPdfLabels(
         val title: String,
         val itemsCountLabel: (Int) -> String,
+        val sourceLojinha: String,
+        val sourceDiningHall: String,
         val colCheck: String,
         val colStock: String,
         val colQuantity: String,
@@ -53,6 +56,8 @@ object ShoppingListPdfGenerator {
         Language.DE -> ShoppingListPdfLabels(
             title = "Lojinha — Einkaufsliste",
             itemsCountLabel = { count -> if (count == 1) "1 Eintrag" else "$count Einträge" },
+            sourceLojinha = "Lojinha",
+            sourceDiningHall = "Speisesaal",
             colCheck = "",
             colStock = "Akt. Bestand",
             colQuantity = "Menge",
@@ -63,6 +68,8 @@ object ShoppingListPdfGenerator {
         Language.EN -> ShoppingListPdfLabels(
             title = "Lojinha — Shopping List",
             itemsCountLabel = { count -> if (count == 1) "1 item" else "$count items" },
+            sourceLojinha = "Lojinha",
+            sourceDiningHall = "Dining Hall",
             colCheck = "",
             colStock = "Current Stock",
             colQuantity = "Quantity",
@@ -73,6 +80,8 @@ object ShoppingListPdfGenerator {
         Language.BR -> ShoppingListPdfLabels(
             title = "Lojinha — Lista de Compras",
             itemsCountLabel = { count -> if (count == 1) "1 item" else "$count itens" },
+            sourceLojinha = "Lojinha",
+            sourceDiningHall = "Refeitório",
             colCheck = "",
             colStock = "Estoque Atual",
             colQuantity = "Quantidade",
@@ -85,10 +94,11 @@ object ShoppingListPdfGenerator {
     fun generateBytes(
         items: List<ShoppingListItem>,
         language: Language = Language.DE,
-        products: List<Product> = emptyList()
+        products: List<Product> = emptyList(),
+        filterSource: ShoppingListSource? = null
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        writePdf(out, items, language, products)
+        writePdf(out, items, language, products, filterSource)
         val bytes = out.toByteArray()
         AppLogger.info(TAG, "Generated Shopping List PDF bytes (${bytes.size} bytes, ${items.size} items, lang=$language)")
         return bytes
@@ -98,11 +108,12 @@ object ShoppingListPdfGenerator {
         outputFile: File,
         items: List<ShoppingListItem>,
         language: Language = Language.DE,
-        products: List<Product> = emptyList()
+        products: List<Product> = emptyList(),
+        filterSource: ShoppingListSource? = null
     ): File {
         outputFile.parentFile?.mkdirs()
         FileOutputStream(outputFile).use { fos ->
-            writePdf(fos, items, language, products)
+            writePdf(fos, items, language, products, filterSource)
         }
         AppLogger.info(TAG, "Generated Shopping List PDF at: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
         return outputFile
@@ -112,7 +123,8 @@ object ShoppingListPdfGenerator {
         outputStream: java.io.OutputStream,
         items: List<ShoppingListItem>,
         language: Language,
-        products: List<Product>
+        products: List<Product>,
+        filterSource: ShoppingListSource? = null
     ) {
         val labels = labelsFor(language)
         val strings = I18n.get(language)
@@ -125,9 +137,14 @@ object ShoppingListPdfGenerator {
         writer.pageEvent = ShoppingListFooterPageEvent(labels)
         document.open()
 
+        val filterLabel = when (filterSource) {
+            ShoppingListSource.LOJINHA -> " (${labels.sourceLojinha})"
+            ShoppingListSource.DINING_HALL -> " (${labels.sourceDiningHall})"
+            null -> ""
+        }
         addDocumentHeader(
             document = document,
-            title = labels.title,
+            title = labels.title + filterLabel,
             dateBadge = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date()),
             subtitle = labels.itemsCountLabel(sortedItems.size),
             language = language
@@ -187,8 +204,17 @@ object ShoppingListPdfGenerator {
                 }
                 table.addCell(checkCell)
 
-                // Col 2: Product / Item Name
-                val nameCell = PdfPCell(Phrase(item.name, FONT_BODY)).apply {
+                // Col 2: Product / Item Name + Source / Category tag
+                val sourceLabel = if (item.source == ShoppingListSource.DINING_HALL) labels.sourceDiningHall else labels.sourceLojinha
+                val metaParts = buildList {
+                    add(sourceLabel)
+                    item.category?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }.joinToString(" · ")
+                val namePhrase = Phrase().apply {
+                    add(Chunk(item.name, FONT_BODY))
+                    add(Chunk("  [$metaParts]", FONT_MUTED))
+                }
+                val nameCell = PdfPCell(namePhrase).apply {
                     backgroundColor = rowBg
                     border = Rectangle.BOX
                     borderColor = COLOR_BORDER

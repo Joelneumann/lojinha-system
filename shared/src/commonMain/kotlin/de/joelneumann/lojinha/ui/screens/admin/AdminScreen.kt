@@ -92,7 +92,7 @@ fun AdminScreen(
     settingsViewModel: AdminSettingsViewModel? = null,
     defaultSaveDirectory: String = "",
     onExecutePdfExport: ((user: User, destinationFolder: String, fromTimestamp: Long?, toTimestamp: Long?, language: Language) -> Unit)? = null,
-    onExportShoppingListPdf: ((Language) -> Unit)? = null,
+    onExportShoppingListPdf: ((Language, de.joelneumann.lojinha.domain.model.ShoppingListSource?) -> Unit)? = null,
     onExportVeggieBuyerPdf: ((roundId: String, language: Language) -> Unit)? = null,
     onExportVeggieWorkerPdf: ((roundId: String, language: Language) -> Unit)? = null,
     onExportVeggieOrderFormPdf: ((language: Language) -> Unit)? = null,

@@ -44,6 +44,7 @@ import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.utils.confirmationDialogKeys
 import de.joelneumann.lojinha.ui.utils.findUserIdentifierConflict
 import de.joelneumann.lojinha.ui.utils.isReservedAdminOnlyName
+import de.joelneumann.lojinha.ui.utils.normalizeUserName
 import androidx.compose.ui.window.DialogProperties
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminSettingsViewModel
 
@@ -110,6 +111,10 @@ fun AdminSettingsTabScreen(
     var newBuyerPassword by remember { mutableStateOf("") }
     var clearBuyerPassword by remember { mutableStateOf(false) }
     var showBuyerPassword by remember { mutableStateOf(false) }
+    var diningHallLoginName by remember { mutableStateOf(settings.effectiveDiningHallLoginName) }
+    var newDiningHallPassword by remember { mutableStateOf("") }
+    var clearDiningHallPassword by remember { mutableStateOf(false) }
+    var showDiningHallPassword by remember { mutableStateOf(false) }
 
     var globalMarkup by remember { mutableStateOf(Formatting.formatDecimal(settings.globalMarkupPercent)) }
     var usdRate by remember { mutableStateOf(Formatting.formatDecimal(settings.usdExchangeRate)) }
@@ -170,15 +175,39 @@ fun AdminSettingsTabScreen(
         !isBuyerLoginNameReservedAdmin &&
         buyerLoginNameConflictUser == null
 
+    val trimmedDiningHallLoginName = remember(diningHallLoginName) { diningHallLoginName.trim() }
+    val isDiningHallLoginNameBlank = trimmedDiningHallLoginName.isBlank()
+    val isDiningHallLoginNameTooLong = trimmedDiningHallLoginName.length > SystemSettings.MAX_DINING_HALL_LOGIN_NAME_LENGTH
+    val isDiningHallLoginNameReservedAdmin = remember(trimmedDiningHallLoginName) { trimmedDiningHallLoginName.isReservedAdminOnlyName() }
+    val isDiningHallConflictBuyer = remember(trimmedDiningHallLoginName, trimmedBuyerLoginName) {
+        trimmedDiningHallLoginName.isNotBlank() &&
+            trimmedDiningHallLoginName.normalizeUserName() == trimmedBuyerLoginName.normalizeUserName()
+    }
+    val diningHallLoginNameConflictUser = remember(trimmedDiningHallLoginName, existingUsers) {
+        if (trimmedDiningHallLoginName.isBlank()) null
+        else findUserIdentifierConflict(
+            candidateIdentifier = trimmedDiningHallLoginName,
+            excludeUserId = "",
+            allUsers = existingUsers
+        )
+    }
+    val isDiningHallLoginNameValid = !isDiningHallLoginNameBlank &&
+        !isDiningHallLoginNameTooLong &&
+        !isDiningHallLoginNameReservedAdmin &&
+        !isDiningHallConflictBuyer &&
+        diningHallLoginNameConflictUser == null
+
     val hasFieldChanges = remember(
-        settings, newPassword, confirmPassword, buyerLoginName, newBuyerPassword, clearBuyerPassword, globalMarkup, globalMarkupValue,
+        settings, newPassword, confirmPassword, buyerLoginName, newBuyerPassword, clearBuyerPassword,
+        diningHallLoginName, newDiningHallPassword, clearDiningHallPassword,
+        globalMarkup, globalMarkupValue,
         usdRate, parsedUsdRate, eurRate, parsedEurRate,
         autoUpdateExchangeRates, inactivityTimeout, supportEmail,
         yellowWarningThreshold, parsedYellow, redWarningThreshold, parsedRed,
         veggieAutoOpenEnabled, veggieAutoOpenDayOfWeek, veggieAutoOpenTime,
         veggieBuyerFeeInput, parsedVeggieBuyerFee, veggieTransportFeeInput, parsedVeggieTransportFee
     ) {
-        (newPassword.isNotEmpty() || confirmPassword.isNotEmpty() || buyerLoginName.trim() != settings.effectiveBuyerLoginName || newBuyerPassword.isNotEmpty() || clearBuyerPassword) ||
+        (newPassword.isNotEmpty() || confirmPassword.isNotEmpty() || buyerLoginName.trim() != settings.effectiveBuyerLoginName || newBuyerPassword.isNotEmpty() || clearBuyerPassword || diningHallLoginName.trim() != settings.effectiveDiningHallLoginName || newDiningHallPassword.isNotEmpty() || clearDiningHallPassword) ||
                 (if (globalMarkupValue != null) globalMarkupValue != settings.globalMarkupPercent else globalMarkup.trim() != Formatting.formatDecimal(settings.globalMarkupPercent)) ||
                 (if (parsedUsdRate != null) parsedUsdRate != settings.usdExchangeRate else usdRate.trim() != Formatting.formatDecimal(settings.usdExchangeRate)) ||
                 (if (parsedEurRate != null) parsedEurRate != settings.eurExchangeRate else eurRate.trim() != Formatting.formatDecimal(settings.eurExchangeRate)) ||
@@ -198,6 +227,7 @@ fun AdminSettingsTabScreen(
     LaunchedEffect(settings) {
         if (!hasFieldChanges) {
             buyerLoginName = settings.effectiveBuyerLoginName
+            diningHallLoginName = settings.effectiveDiningHallLoginName
             globalMarkup = Formatting.formatDecimal(settings.globalMarkupPercent)
             usdRate = Formatting.formatDecimal(settings.usdExchangeRate)
             eurRate = Formatting.formatDecimal(settings.eurExchangeRate)
@@ -219,6 +249,7 @@ fun AdminSettingsTabScreen(
     val doPasswordsMatch = newPassword == confirmPassword
     val isPasswordValid = !isPasswordEntered || (newPassword.isNotBlank() && doPasswordsMatch)
     val isBuyerPasswordValid = newBuyerPassword.isEmpty() || newBuyerPassword.isNotBlank()
+    val isDiningHallPasswordValid = newDiningHallPassword.isEmpty() || newDiningHallPassword.isNotBlank()
 
     LaunchedEffect(hasFieldChanges) {
         onUnsavedStateChanged(hasFieldChanges)
@@ -286,6 +317,9 @@ fun AdminSettingsTabScreen(
                             buyerLoginName = settings.effectiveBuyerLoginName
                             newBuyerPassword = ""
                             clearBuyerPassword = false
+                            diningHallLoginName = settings.effectiveDiningHallLoginName
+                            newDiningHallPassword = ""
+                            clearDiningHallPassword = false
                             globalMarkup = Formatting.formatDecimal(settings.globalMarkupPercent)
                             usdRate = Formatting.formatDecimal(settings.usdExchangeRate)
                             eurRate = Formatting.formatDecimal(settings.eurExchangeRate)
@@ -320,7 +354,7 @@ fun AdminSettingsTabScreen(
                     }
                 }
 
-                val isAllSettingsValid = hasFieldChanges && isPasswordValid && isBuyerLoginNameValid && isBuyerPasswordValid && isInactivityTimeoutValid && isGlobalMarkupValid && isUsdRateValid && isEurRateValid && isYellowThresholdValid && isRedThresholdValid && isThresholdOrderValid && isVeggieTimeValid && isVeggieBuyerFeeValid && isVeggieTransportFeeValid
+                val isAllSettingsValid = hasFieldChanges && isPasswordValid && isBuyerLoginNameValid && isBuyerPasswordValid && isDiningHallLoginNameValid && isDiningHallPasswordValid && isInactivityTimeoutValid && isGlobalMarkupValid && isUsdRateValid && isEurRateValid && isYellowThresholdValid && isRedThresholdValid && isThresholdOrderValid && isVeggieTimeValid && isVeggieBuyerFeeValid && isVeggieTransportFeeValid
 
                 Button(
                     onClick = {
@@ -354,7 +388,13 @@ fun AdminSettingsTabScreen(
                                     newBuyerPassword.isNotBlank() -> de.joelneumann.lojinha.security.PasswordHasher.hash(newBuyerPassword.trim())
                                     else -> settings.buyerPasswordHash
                                 },
-                                buyerLoginName = trimmedBuyerLoginName
+                                buyerLoginName = trimmedBuyerLoginName,
+                                diningHallPasswordHash = when {
+                                    clearDiningHallPassword -> ""
+                                    newDiningHallPassword.isNotBlank() -> de.joelneumann.lojinha.security.PasswordHasher.hash(newDiningHallPassword.trim())
+                                    else -> settings.diningHallPasswordHash
+                                },
+                                diningHallLoginName = trimmedDiningHallLoginName
                             )
                             viewModel.updateSystemSettings(updatedSettings)
                             newPassword = ""
@@ -362,6 +402,9 @@ fun AdminSettingsTabScreen(
                             buyerLoginName = trimmedBuyerLoginName
                             newBuyerPassword = ""
                             clearBuyerPassword = false
+                            diningHallLoginName = trimmedDiningHallLoginName
+                            newDiningHallPassword = ""
+                            clearDiningHallPassword = false
                             usdRate = Formatting.formatDecimal(newUsd)
                             eurRate = Formatting.formatDecimal(newEur)
                             globalMarkup = Formatting.formatDecimal(updatedSettings.globalMarkupPercent)
@@ -917,6 +960,129 @@ fun AdminSettingsTabScreen(
                                     ) {
                                         Text(strings.clearBuyerPasswordBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // CARD 1C: DINING HALL PORTAL
+            item(key = "dining-hall-settings-card") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SurfaceWhite,
+                    border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(DividerBorder)),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        val isDiningHallPasswordConfigured = settings.diningHallPasswordHash.isNotBlank() && !clearDiningHallPassword
+                        val diningHallLoginNamePreview = trimmedDiningHallLoginName.ifBlank { SystemSettings.DEFAULT_DINING_HALL_LOGIN_NAME }
+                        val diningHallLoginNameError = when {
+                            isDiningHallLoginNameBlank -> strings.diningHallLoginNameEmptyError
+                            isDiningHallLoginNameTooLong -> strings.diningHallLoginNameTooLongError
+                            isDiningHallLoginNameReservedAdmin -> strings.diningHallLoginNameReservedAdminError
+                            isDiningHallConflictBuyer -> strings.diningHallLoginNameConflictBuyerError
+                            diningHallLoginNameConflictUser != null -> strings.diningHallLoginNameDuplicateUserError(diningHallLoginNameConflictUser.name)
+                            else -> null
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Restaurant,
+                                    contentDescription = null,
+                                    tint = PrimaryNavy,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.diningHallPasswordTitle,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryNavy
+                                )
+                            }
+                            AdminStatusBadge(
+                                text = if (isDiningHallPasswordConfigured) strings.diningHallPasswordConfiguredBadge else strings.diningHallPasswordNotConfiguredBadge,
+                                type = if (isDiningHallPasswordConfigured) AdminBadgeType.SUCCESS else AdminBadgeType.NAVY
+                            )
+                        }
+                        Text(
+                            text = strings.diningHallPasswordSubtitle(diningHallLoginNamePreview),
+                            fontSize = 12.sp,
+                            color = TextSecondaryMuted
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = strings.diningHallLoginNameLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryNavy
+                            )
+                            OutlinedTextField(
+                                value = diningHallLoginName,
+                                onValueChange = { diningHallLoginName = it },
+                                placeholder = { Text(strings.diningHallLoginNamePlaceholder, fontSize = 13.sp) },
+                                singleLine = true,
+                                isError = diningHallLoginNameError != null,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (diningHallLoginNameError != null) {
+                                Text(
+                                    text = diningHallLoginNameError,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ColorDangerCrimson
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = newDiningHallPassword,
+                                onValueChange = {
+                                    newDiningHallPassword = it
+                                    if (it.isNotBlank()) clearDiningHallPassword = false
+                                },
+                                placeholder = { Text(strings.diningHallPasswordPlaceholder, fontSize = 13.sp) },
+                                singleLine = true,
+                                visualTransformation = if (showDiningHallPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { showDiningHallPassword = !showDiningHallPassword }) {
+                                        Icon(
+                                            imageVector = if (showDiningHallPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = null
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isDiningHallPasswordConfigured) {
+                                OutlinedButton(
+                                    onClick = {
+                                        newDiningHallPassword = ""
+                                        clearDiningHallPassword = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDangerCrimson),
+                                    modifier = Modifier.height(56.dp)
+                                ) {
+                                    Text(strings.clearDiningHallPasswordBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }

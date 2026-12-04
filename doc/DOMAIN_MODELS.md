@@ -269,6 +269,8 @@ Maintains a persistent, ordered restocking list in the `shopping_list_items` tab
 | `productId` | `String?` (UUID) | Optional reference to an existing catalog `Product` (`null` for custom non-catalog items). |
 | `name` | `String` | Display item or product name. |
 | `quantity` | `String` | Required restock quantity (formatted with unit suffix for catalog items, e.g., `10 pcs` or `2,5 kg`, or freeform text for custom items). |
+| `source` | `ShoppingListSource` | Origin of the entry: `LOJINHA` (store restock) or `DINING_HALL` (submitted via the Dining Hall Portal). |
+| `category` | `String?` | Optional section/category name (used for grouping Dining Hall items). |
 | `sortOrder` | `Int` | Persistent manual display order (updated via drag-and-drop). |
 | `createdAt` | `Long` | Epoch milliseconds when the entry was created. |
 | `lastExportedName` | `String?` | Item name captured during the previous PDF export (`null` for newly added items). |
@@ -322,3 +324,28 @@ Manages recurring weekly produce ordering rounds, dual-unit catalogs, and propor
 * **`VeggieOrderEntry`:** Per-user, per-product order line with snapshotted product/unit names, `orderedQuantityScaled`, `actualQuantityScaled`, `effectiveUnitPriceCents`, and `finalItemTotalCents`. Quantities use fixed-point scaling (`VEGGIE_QTY_SCALE = 1000L`, e.g., `1,5` → `1500L`).
 
 👉 **For round lifecycle rules, auto-open scheduling, Largest Remainder settlement math, and Customer Portal integration, see [Veggie Orders & Customer Network Portal](VEGGIE_ORDERS.md).**
+
+---
+
+## 🍽️ 11. Dining Hall Master List & Categories
+
+Defined in [`DiningHallCategory.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lojinha/domain/model/DiningHallCategory.kt) and [`DiningHallMasterItem.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lojinha/domain/model/DiningHallMasterItem.kt).
+
+Supports the password-protected **Dining Hall Portal** (`diningHallLoginName` / `diningHallPasswordHash` in `SystemSettings`), allowing dining hall staff to maintain reusable categorized items and push requests onto the shared `shopping_list_items` table with `source = ShoppingListSource.DINING_HALL`.
+
+### `DiningHallCategory` Fields (`dining_hall_categories`)
+| Field | Type | Description |
+|---|---|---|
+| `id` | `String` (UUID) | Unique primary key. |
+| `name` | `String` | Category/section display name (e.g., `Limpeza`, `Alimentos`). |
+| `sortOrder` | `Int` | Persistent section ordering. |
+| `createdAt` | `Long` | Epoch milliseconds when created. |
+
+### `DiningHallMasterItem` Fields (`dining_hall_master_items`)
+| Field | Type | Description |
+|---|---|---|
+| `id` | `String` (UUID) | Unique primary key. |
+| `name` | `String` | Reusable item name. |
+| `category` | `String?` | Optional category/section name (`null` if uncategorized). |
+| `sortOrder` | `Int` | Persistent display order. |
+| `createdAt` | `Long` | Epoch milliseconds when created. |
