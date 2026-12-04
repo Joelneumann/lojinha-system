@@ -481,11 +481,11 @@ fun DiningHallPortalScreen(
                                 if (collapsedShoppingSections[title] == true) emptyList() else items
                             }
                         }
-                        val qtyFocusRequesters = remember(orderedVisibleShoppingItems) {
-                            orderedVisibleShoppingItems.associate { it.id to FocusRequester() }
-                        }
-
                         val visibleShoppingIds = remember(orderedVisibleShoppingItems) { orderedVisibleShoppingItems.map { it.id } }
+                        val qtyFocusRequesters = remember(visibleShoppingIds) {
+                            visibleShoppingIds.associateWith { FocusRequester() }
+                        }
+                        val currentVisibleShoppingItems by rememberUpdatedState(orderedVisibleShoppingItems)
                         val allShoppingSelected = visibleShoppingIds.isNotEmpty() && visibleShoppingIds.all { it in selectedShoppingIds }
 
                         Row(
@@ -565,15 +565,16 @@ fun DiningHallPortalScreen(
                                     }
                                     if (!isCollapsed) {
                                         itemsIndexed(sectionItems, key = { _, it -> it.id }) { _, item ->
-                                            val globalIdx = orderedVisibleShoppingItems.indexOfFirst { it.id == item.id }
                                             DiningHallShoppingRow(
                                                 item = item,
                                                 isSelected = item.id in selectedShoppingIds,
                                                 onToggleSelect = { viewModel.toggleShoppingSelection(item.id) },
                                                 qtyFocusRequester = qtyFocusRequesters[item.id],
                                                 onTabQuantity = { reverse ->
-                                                    val targetIdx = if (reverse) globalIdx - 1 else globalIdx + 1
-                                                    val targetItem = orderedVisibleShoppingItems.getOrNull(targetIdx)
+                                                    val list = currentVisibleShoppingItems
+                                                    val currentIdx = list.indexOfFirst { it.id == item.id }
+                                                    val targetIdx = if (reverse) currentIdx - 1 else currentIdx + 1
+                                                    val targetItem = if (currentIdx >= 0) list.getOrNull(targetIdx) else null
                                                     if (targetItem != null) {
                                                         coroutineScope.launch {
                                                             qtyFocusRequesters[targetItem.id]?.safeRequestFocus()
@@ -1454,7 +1455,14 @@ private fun DiningHallShoppingRow(
         item.quantity.trim()
     }
 
-    var qtyField by remember(item.id, editableQty) { mutableStateOf(TextFieldValue(editableQty)) }
+    var qtyField by remember(item.id) {
+        mutableStateOf(TextFieldValue(editableQty, selection = TextRange(editableQty.length)))
+    }
+    LaunchedEffect(editableQty) {
+        if (qtyField.text != editableQty) {
+            qtyField = TextFieldValue(editableQty, selection = TextRange(editableQty.length))
+        }
+    }
 
     val commitIfChanged = {
         if (isZeroQuantityText(qtyField.text)) {
@@ -1654,28 +1662,31 @@ private fun DiningHallInlineTextField(
                 }
             }
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown) {
-                    when (event.key) {
-                        Key.Escape -> {
-                            suppressNextBlurCommit = true
-                            onCancel()
-                            true
-                        }
-                        Key.Tab -> {
-                            suppressNextBlurCommit = true
-                            onCommit()
-                            onTabNavigate(event.isShiftPressed)
-                            true
-                        }
-                        Key.Enter, Key.NumPadEnter -> {
-                            suppressNextBlurCommit = true
-                            onEnterAction()
-                            true
-                        }
-                        else -> false
+                when {
+                    event.key == Key.Tab && event.type == KeyEventType.KeyDown -> {
+                        selectAllPending = false
+                        suppressNextBlurCommit = true
+                        onCommit()
+                        onTabNavigate(event.isShiftPressed)
+                        true
                     }
-                } else {
-                    false
+                    event.key == Key.Tab && event.type == KeyEventType.KeyUp -> true
+                    event.type == KeyEventType.KeyDown -> {
+                        when (event.key) {
+                            Key.Escape -> {
+                                suppressNextBlurCommit = true
+                                onCancel()
+                                true
+                            }
+                            Key.Enter, Key.NumPadEnter -> {
+                                suppressNextBlurCommit = true
+                                onEnterAction()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                    else -> false
                 }
             },
         decorationBox = { innerTextField ->
