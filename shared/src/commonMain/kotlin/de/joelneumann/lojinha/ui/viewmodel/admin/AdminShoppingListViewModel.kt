@@ -500,7 +500,10 @@ class AdminShoppingListViewModel(
                         "$whole,${rem.toString().padStart(3, '0').trimEnd('0')}"
                     }
                 }
-                null -> trimmed
+                null -> {
+                    val numeric = trimmed.replace(',', '.').toDoubleOrNull()
+                    if (numeric != null && numeric <= 0.0) null else trimmed
+                }
             }
         }
     }

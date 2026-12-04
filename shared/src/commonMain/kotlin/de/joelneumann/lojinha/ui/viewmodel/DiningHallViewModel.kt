@@ -105,11 +105,7 @@ class DiningHallViewModel(
             _isLoading.value = true
             try {
                 val state = onFetchState()
-                _shoppingItems.value = state.shoppingItems.sortedWith(compareBy<ShoppingListItem> { it.sortOrder }.thenBy { it.createdAt })
-                _masterItems.value = state.masterItems.sortedWith(compareBy<DiningHallMasterItem> { it.sortOrder }.thenBy { it.createdAt })
-                _categories.value = state.categories.sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
-                _productsById.value = state.products.associateBy { it.id }
-                _products.value = state.products.filter { it.isActive }.sortedByAccentInsensitive { it.name }
+                applyState(state)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -135,7 +131,6 @@ class DiningHallViewModel(
 
     fun requestAddToShoppingList(
         name: String,
-        product: Product? = null,
         category: String? = null
     ) {
         val cleanName = name.trim()
@@ -167,7 +162,6 @@ class DiningHallViewModel(
         val ok = addShoppingItem(
             name = name,
             rawQuantity = rawQuantity,
-            product = req.modalRequest.product,
             category = effectiveCategory
         )
         if (ok) {
@@ -203,7 +197,6 @@ class DiningHallViewModel(
     fun addShoppingItem(
         name: String,
         rawQuantity: String,
-        product: Product?,
         category: String? = null
     ): Boolean {
         val cleanName = name.trim()
@@ -301,30 +294,6 @@ class DiningHallViewModel(
         }
     }
 
-    fun moveShoppingItem(id: String, delta: Int) {
-        val current = _shoppingItems.value.toMutableList()
-        val fromIndex = current.indexOfFirst { it.id == id }
-        val toIndex = fromIndex + delta
-        if (fromIndex !in current.indices || toIndex !in current.indices) return
-        val moved = current.removeAt(fromIndex)
-        current.add(toIndex, moved)
-        val reindexed = current.mapIndexed { idx, item -> item.copy(sortOrder = idx) }
-        val previous = _shoppingItems.value
-        _shoppingItems.value = reindexed
-
-        viewModelScope.launch {
-            try {
-                onReorderShoppingItems(reindexed)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.error(TAG, "Failed to reorder shopping items: ${e.message}", e)
-                _shoppingItems.value = previous
-                _errorMessage.value = e.message
-            }
-        }
-    }
-
     fun deleteShoppingItem(id: String) {
         val previous = _shoppingItems.value
         _shoppingItems.value = previous.filter { it.id != id }
@@ -372,8 +341,8 @@ class DiningHallViewModel(
                 throw e
             } catch (e: Exception) {
                 AppLogger.error(TAG, "Failed to delete selected shopping items: ${e.message}", e)
-                _shoppingItems.value = previous
                 _errorMessage.value = e.message
+                refreshQuietly()
             }
         }
     }
@@ -418,6 +387,7 @@ class DiningHallViewModel(
     fun clearShoppingList() {
         val previous = _shoppingItems.value
         _shoppingItems.value = emptyList()
+        _selectedShoppingIds.value = emptySet()
         viewModelScope.launch {
             try {
                 onClearShoppingList()
@@ -655,14 +625,18 @@ class DiningHallViewModel(
         _errorMessage.value = message
     }
 
+    private fun applyState(state: DiningHallStateResponse) {
+        _shoppingItems.value = state.shoppingItems.sortedWith(compareBy<ShoppingListItem> { it.sortOrder }.thenBy { it.createdAt })
+        _masterItems.value = state.masterItems.sortedWith(compareBy<DiningHallMasterItem> { it.sortOrder }.thenBy { it.createdAt })
+        _categories.value = state.categories.sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
+        _productsById.value = state.products.associateBy { it.id }
+        _products.value = state.products.filter { it.isActive }.sortedByAccentInsensitive { it.name }
+    }
+
     private suspend fun refreshQuietly() {
         try {
             val state = onFetchState()
-            _shoppingItems.value = state.shoppingItems.sortedWith(compareBy<ShoppingListItem> { it.sortOrder }.thenBy { it.createdAt })
-            _masterItems.value = state.masterItems.sortedWith(compareBy<DiningHallMasterItem> { it.sortOrder }.thenBy { it.createdAt })
-            _categories.value = state.categories.sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
-            _productsById.value = state.products.associateBy { it.id }
-            _products.value = state.products.filter { it.isActive }.sortedByAccentInsensitive { it.name }
+            applyState(state)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

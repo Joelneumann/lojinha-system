@@ -35,4 +35,27 @@ interface DiningHallCategoryDao {
 
     @Query("UPDATE shopping_list_items SET category = NULL WHERE source = 'DINING_HALL' AND LOWER(TRIM(category)) = LOWER(TRIM(:categoryName))")
     suspend fun clearCategoryInShoppingItems(categoryName: String)
+
+    @Query("DELETE FROM dining_hall_categories")
+    suspend fun deleteAllCategories()
+
+    @Transaction
+    suspend fun renameCategoryAtomically(
+        updatedCategory: DiningHallCategoryEntity,
+        oldName: String,
+        newName: String
+    ) {
+        updateCategory(updatedCategory)
+        if (!oldName.equals(newName, ignoreCase = false)) {
+            renameCategoryInMasterItems(oldName, newName)
+            renameCategoryInShoppingItems(oldName, newName)
+        }
+    }
+
+    @Transaction
+    suspend fun deleteCategoryAtomically(id: String, categoryName: String) {
+        deleteCategoryById(id)
+        clearCategoryInMasterItems(categoryName)
+        clearCategoryInShoppingItems(categoryName)
+    }
 }

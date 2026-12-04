@@ -58,8 +58,18 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
         }
     }
 
+    private suspend inline fun <T> performCall(crossinline call: suspend () -> T): T {
+        return try {
+            call()
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            KioskConnectionMonitor.reportNetworkFailure(baseUrl)
+            throw e
+        }
+    }
+
     suspend fun fetchState(): DiningHallStateResponse {
-        val response = httpClient.get(resolveUrl("/api/dining-hall/state"))
+        val response = performCall { httpClient.get(resolveUrl("/api/dining-hall/state")) }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
         }
@@ -67,9 +77,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun addOrUpdateShoppingItem(item: ShoppingListItem) {
-        val response = httpClient.post(resolveUrl("/api/dining-hall/shopping-list/item")) {
-            contentType(ContentType.Application.Json)
-            setBody(item)
+        val response = performCall {
+            httpClient.post(resolveUrl("/api/dining-hall/shopping-list/item")) {
+                contentType(ContentType.Application.Json)
+                setBody(item)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -77,9 +89,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun updateShoppingItem(item: ShoppingListItem) {
-        val response = httpClient.put(resolveUrl("/api/dining-hall/shopping-list/item")) {
-            contentType(ContentType.Application.Json)
-            setBody(item)
+        val response = performCall {
+            httpClient.put(resolveUrl("/api/dining-hall/shopping-list/item")) {
+                contentType(ContentType.Application.Json)
+                setBody(item)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -87,9 +101,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun reorderShoppingItems(items: List<ShoppingListItem>) {
-        val response = httpClient.put(resolveUrl("/api/dining-hall/shopping-list/reorder")) {
-            contentType(ContentType.Application.Json)
-            setBody(items)
+        val response = performCall {
+            httpClient.put(resolveUrl("/api/dining-hall/shopping-list/reorder")) {
+                contentType(ContentType.Application.Json)
+                setBody(items)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -97,23 +113,25 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun deleteShoppingItem(id: String) {
-        val response = httpClient.delete(resolveUrl("/api/dining-hall/shopping-list/item/$id"))
+        val response = performCall { httpClient.delete(resolveUrl("/api/dining-hall/shopping-list/item/$id")) }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
         }
     }
 
     suspend fun clearShoppingList() {
-        val response = httpClient.delete(resolveUrl("/api/dining-hall/shopping-list"))
+        val response = performCall { httpClient.delete(resolveUrl("/api/dining-hall/shopping-list")) }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
         }
     }
 
     suspend fun addOrUpdateMasterItem(item: DiningHallMasterItem) {
-        val response = httpClient.post(resolveUrl("/api/dining-hall/master-list/item")) {
-            contentType(ContentType.Application.Json)
-            setBody(item)
+        val response = performCall {
+            httpClient.post(resolveUrl("/api/dining-hall/master-list/item")) {
+                contentType(ContentType.Application.Json)
+                setBody(item)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -121,9 +139,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun updateMasterItem(item: DiningHallMasterItem) {
-        val response = httpClient.put(resolveUrl("/api/dining-hall/master-list/item")) {
-            contentType(ContentType.Application.Json)
-            setBody(item)
+        val response = performCall {
+            httpClient.put(resolveUrl("/api/dining-hall/master-list/item")) {
+                contentType(ContentType.Application.Json)
+                setBody(item)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -131,9 +151,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun reorderMasterItems(items: List<DiningHallMasterItem>) {
-        val response = httpClient.put(resolveUrl("/api/dining-hall/master-list/reorder")) {
-            contentType(ContentType.Application.Json)
-            setBody(items)
+        val response = performCall {
+            httpClient.put(resolveUrl("/api/dining-hall/master-list/reorder")) {
+                contentType(ContentType.Application.Json)
+                setBody(items)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -141,16 +163,18 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun deleteMasterItem(id: String) {
-        val response = httpClient.delete(resolveUrl("/api/dining-hall/master-list/item/$id"))
+        val response = performCall { httpClient.delete(resolveUrl("/api/dining-hall/master-list/item/$id")) }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
         }
     }
 
     suspend fun addFromMaster(selections: List<DiningHallMasterSelection>) {
-        val response = httpClient.post(resolveUrl("/api/dining-hall/master-list/add-to-shopping-list")) {
-            contentType(ContentType.Application.Json)
-            setBody(DiningHallAddFromMasterRequest(selections = selections))
+        val response = performCall {
+            httpClient.post(resolveUrl("/api/dining-hall/master-list/add-to-shopping-list")) {
+                contentType(ContentType.Application.Json)
+                setBody(DiningHallAddFromMasterRequest(selections = selections))
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -158,9 +182,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun importMasterCsv(csvContent: String): DiningHallCsvImportResponse {
-        val response = httpClient.post(resolveUrl("/api/dining-hall/master-list/import-csv")) {
-            contentType(ContentType.Application.Json)
-            setBody(DiningHallCsvImportRequest(csvContent = csvContent))
+        val response = performCall {
+            httpClient.post(resolveUrl("/api/dining-hall/master-list/import-csv")) {
+                contentType(ContentType.Application.Json)
+                setBody(DiningHallCsvImportRequest(csvContent = csvContent))
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -169,9 +195,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun addCategory(category: DiningHallCategory) {
-        val response = httpClient.post(resolveUrl("/api/dining-hall/categories")) {
-            contentType(ContentType.Application.Json)
-            setBody(category)
+        val response = performCall {
+            httpClient.post(resolveUrl("/api/dining-hall/categories")) {
+                contentType(ContentType.Application.Json)
+                setBody(category)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -179,9 +207,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun renameCategory(category: DiningHallCategory) {
-        val response = httpClient.put(resolveUrl("/api/dining-hall/categories")) {
-            contentType(ContentType.Application.Json)
-            setBody(category)
+        val response = performCall {
+            httpClient.put(resolveUrl("/api/dining-hall/categories")) {
+                contentType(ContentType.Application.Json)
+                setBody(category)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -189,9 +219,11 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun reorderCategories(categories: List<DiningHallCategory>) {
-        val response = httpClient.put(resolveUrl("/api/dining-hall/categories/reorder")) {
-            contentType(ContentType.Application.Json)
-            setBody(categories)
+        val response = performCall {
+            httpClient.put(resolveUrl("/api/dining-hall/categories/reorder")) {
+                contentType(ContentType.Application.Json)
+                setBody(categories)
+            }
         }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
@@ -199,7 +231,7 @@ class DiningHallNetworkClient(val baseUrl: String = "") {
     }
 
     suspend fun deleteCategory(id: String) {
-        val response = httpClient.delete(resolveUrl("/api/dining-hall/categories/$id"))
+        val response = performCall { httpClient.delete(resolveUrl("/api/dining-hall/categories/$id")) }
         if (!response.status.isSuccess()) {
             throw IllegalStateException("HTTP ${response.status.value}: ${response.bodyAsText()}")
         }

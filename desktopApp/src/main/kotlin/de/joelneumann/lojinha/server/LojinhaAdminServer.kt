@@ -2111,8 +2111,13 @@ class LojinhaAdminServer(
                             ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, "Master list service unavailable")
                         val req = call.receive<DiningHallAddFromMasterRequest>()
                         val masterById = masterRepo.getAllItems().associateBy { it.id }
+                        val existingDhNames = shoppingRepo.getAllItems()
+                            .filter { it.source == ShoppingListSource.DINING_HALL }
+                            .map { it.name.trim().lowercase() }
+                            .toSet()
                         for (selection in req.selections) {
                             val masterItem = masterById[selection.masterItemId] ?: continue
+                            if (masterItem.name.trim().lowercase() in existingDhNames) continue
                             val qty = selection.quantity?.trim()?.ifBlank { null } ?: "1"
                             shoppingRepo.addOrUpdateItem(
                                 ShoppingListItem(

@@ -554,7 +554,7 @@ fun AdminShoppingListTabScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Column Headers
-        if (items.isNotEmpty() && !isCompact) {
+        if (filteredItems.isNotEmpty() && !isCompact) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -591,7 +591,7 @@ fun AdminShoppingListTabScreen(
 
         // Main List Content
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (items.isEmpty()) {
+            if (filteredItems.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center

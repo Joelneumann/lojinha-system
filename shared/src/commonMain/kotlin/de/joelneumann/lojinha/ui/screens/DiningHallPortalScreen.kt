@@ -134,11 +134,10 @@ fun DiningHallPortalScreen(
                 if (masterItem != null) {
                     viewModel.requestAddToShoppingList(
                         name = masterItem.name,
-                        product = null,
                         category = masterItem.category
                     )
                 } else {
-                    viewModel.requestAddToShoppingList(clean, null, null)
+                    viewModel.requestAddToShoppingList(clean, null)
                 }
             } else {
                 val product = matchingProducts.getOrNull(idx)
@@ -311,7 +310,7 @@ fun DiningHallPortalScreen(
                             val clean = searchQuery.trim()
                             if (clean.isNotBlank()) {
                                 if (activeTab == DiningHallPortalTab.SHOPPING_LIST) {
-                                    viewModel.requestAddToShoppingList(clean, null, null)
+                                    viewModel.requestAddToShoppingList(clean, null)
                                 } else {
                                     pendingAddMasterRequest = clean to null
                                 }
@@ -759,7 +758,6 @@ fun DiningHallPortalScreen(
                                                 onAddSingle = {
                                                     viewModel.requestAddToShoppingList(
                                                         name = item.name,
-                                                        product = null,
                                                         category = item.category
                                                     )
                                                 }

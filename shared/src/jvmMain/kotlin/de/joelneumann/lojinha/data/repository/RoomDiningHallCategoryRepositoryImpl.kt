@@ -55,11 +55,7 @@ class RoomDiningHallCategoryRepositoryImpl(
             val conflict = all.find { it.id != id && it.name.equals(cleanNew, ignoreCase = true) }
             if (conflict != null) return@withLock
             val oldName = existing.name
-            dao.updateCategory(existing.copy(name = cleanNew))
-            if (!oldName.equals(cleanNew, ignoreCase = false)) {
-                dao.renameCategoryInMasterItems(oldName, cleanNew)
-                dao.renameCategoryInShoppingItems(oldName, cleanNew)
-            }
+            dao.renameCategoryAtomically(existing.copy(name = cleanNew), oldName, cleanNew)
             onDataChanged?.invoke()
         }
     }
@@ -80,9 +76,7 @@ class RoomDiningHallCategoryRepositoryImpl(
     override suspend fun deleteCategory(id: String) {
         writeMutex.withLock {
             val existing = dao.getAllCategories().find { it.id == id } ?: return@withLock
-            dao.deleteCategoryById(id)
-            dao.clearCategoryInMasterItems(existing.name)
-            dao.clearCategoryInShoppingItems(existing.name)
+            dao.deleteCategoryAtomically(id, existing.name)
             onDataChanged?.invoke()
         }
     }

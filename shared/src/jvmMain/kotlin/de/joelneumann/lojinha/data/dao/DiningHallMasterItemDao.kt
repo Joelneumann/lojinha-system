@@ -23,4 +23,7 @@ interface DiningHallMasterItemDao {
 
     @Query("DELETE FROM dining_hall_master_items WHERE id = :id")
     suspend fun deleteItemById(id: String)
+
+    @Query("DELETE FROM dining_hall_master_items")
+    suspend fun deleteAllItems()
 }
