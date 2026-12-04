@@ -347,17 +347,17 @@ class SearchUtilsTest {
         assertEquals("joao silva", "JOAO SILVA".normalizeUserName())
         assertTrue("Admin".isReservedAdminName())
         assertTrue("  ädmin  ".isReservedAdminName())
-        assertTrue("Buyer".isReservedAdminName())
-        assertTrue("  büyér  ".isReservedAdminName())
+        assertTrue("Supplier".isReservedAdminName())
+        assertTrue("  süpplîer  ".isReservedAdminName())
         assertFalse("Alice".isReservedAdminName())
 
-        // Dynamic buyer login name overrides "Buyer" reservation while keeping "Admin" reserved
+        // Dynamic supplier login name overrides "Supplier" reservation while keeping "Admin" reserved
         assertTrue("Admin".isReservedAdminName("Comprador"))
         assertTrue("comprador".isReservedAdminName("Comprador"))
         assertTrue("  Cómpradór  ".isReservedAdminName("Comprador"))
-        assertFalse("Buyer".isReservedAdminName("Comprador"))
+        assertFalse("Supplier".isReservedAdminName("Comprador"))
         assertTrue("  ädmin  ".isReservedAdminOnlyName())
-        assertFalse("Buyer".isReservedAdminOnlyName())
+        assertFalse("Supplier".isReservedAdminOnlyName())
     }
 
     @Test

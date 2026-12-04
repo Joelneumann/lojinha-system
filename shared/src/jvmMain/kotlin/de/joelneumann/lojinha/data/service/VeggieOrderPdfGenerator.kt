@@ -80,7 +80,7 @@ object VeggieOrderPdfGenerator {
 
     private fun labelsFor(language: Language): VeggiePdfLabels = when (language) {
         Language.DE -> VeggiePdfLabels(
-            buyerListTitle = "Gemüsebestellung — Einkaufsliste",
+            buyerListTitle = "Gemüsebestellung — Lieferantenliste",
             workerMatrixTitle = "Gemüsebestellung — Verteilmatrix",
             orderFormTitle = "Gemüsebestellung — Bestellformular",
             customerNameLabel = "Kunde / Name:",
@@ -106,7 +106,7 @@ object VeggieOrderPdfGenerator {
             colQuantity = "Menge"
         )
         Language.EN -> VeggiePdfLabels(
-            buyerListTitle = "Veggie Order — Buyer Shopping List",
+            buyerListTitle = "Veggie Order — Supplier Shopping List",
             workerMatrixTitle = "Veggie Order — Worker Sorting Matrix",
             orderFormTitle = "Veggie Order — Customer Order Form",
             customerNameLabel = "Customer Name:",
@@ -132,7 +132,7 @@ object VeggieOrderPdfGenerator {
             colQuantity = "Quantity"
         )
         Language.BR -> VeggiePdfLabels(
-            buyerListTitle = "Pedido de Verduras — Lista de Compras",
+            buyerListTitle = "Pedido de Verduras — Lista do Fornecedor",
             workerMatrixTitle = "Pedido de Verduras — Matriz de Separação",
             orderFormTitle = "Pedido de Verduras — Formulário de Pedido",
             customerNameLabel = "Nome do Cliente:",

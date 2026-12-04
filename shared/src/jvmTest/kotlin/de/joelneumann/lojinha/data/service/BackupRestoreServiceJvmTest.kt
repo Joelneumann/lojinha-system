@@ -1894,9 +1894,9 @@ class BackupRestoreServiceJvmTest {
         service.wipeAllData(preserveBackupRoutines = true, preserveAdminPassword = true)
         assertEquals("Comprador", db.settingsDao().getSettings()?.buyerLoginName)
 
-        // 6. Wipe with preserveAdminPassword = false -> resets to "Buyer"
+        // 6. Wipe with preserveAdminPassword = false -> resets to "Supplier"
         service.wipeAllData(preserveBackupRoutines = true, preserveAdminPassword = false)
-        assertEquals("Buyer", db.settingsDao().getSettings()?.buyerLoginName)
+        assertEquals("Supplier", db.settingsDao().getSettings()?.buyerLoginName)
     }
 
     @Test

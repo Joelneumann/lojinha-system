@@ -1730,7 +1730,7 @@ class LojinhaAdminServerTest {
                 HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:$isolatedPort/api/login"))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"wrong"}"""))
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"wrong"}"""))
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
             )
@@ -1741,7 +1741,7 @@ class LojinhaAdminServerTest {
                 HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:$isolatedPort/api/login"))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"buyerSecret42"}"""))
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"buyerSecret42"}"""))
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
             )
@@ -1792,7 +1792,7 @@ class LojinhaAdminServerTest {
                 HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:$isolatedPort/api/login"))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"adminSecret99"}"""))
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"adminSecret99"}"""))
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
             )
@@ -1943,7 +1943,7 @@ class LojinhaAdminServerTest {
                 HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:$isolatedPort/api/login"))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"buyerSecret42"}"""))
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"buyerSecret42"}"""))
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
             )
@@ -2118,7 +2118,7 @@ class LojinhaAdminServerTest {
                 HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:$isolatedPort/api/login"))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"buyerSecret42"}"""))
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"buyerSecret42"}"""))
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
             )
@@ -2349,7 +2349,7 @@ class LojinhaAdminServerTest {
                 HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:$isolatedPort/api/login"))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"buyer","password":"buyerSecret42"}"""))
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"buyerSecret42"}"""))
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
             )

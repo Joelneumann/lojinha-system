@@ -34,14 +34,14 @@ class PdfFilenamesTest {
     @Test
     fun testBuyerShoppingListFilename() {
         // Without timestamp
-        assertEquals("Lista_de_Compras_Semana_45_2026.pdf", PdfFilenames.buyerShoppingListFilename(45, 2026, Language.BR))
-        assertEquals("Buyer_Shopping_List_W45_2026.pdf", PdfFilenames.buyerShoppingListFilename(45, 2026, Language.EN))
-        assertEquals("Einkaufsliste_KW45_2026.pdf", PdfFilenames.buyerShoppingListFilename(45, 2026, Language.DE))
+        assertEquals("Lista_do_Fornecedor_Semana_45_2026.pdf", PdfFilenames.buyerShoppingListFilename(45, 2026, Language.BR))
+        assertEquals("Supplier_Shopping_List_W45_2026.pdf", PdfFilenames.buyerShoppingListFilename(45, 2026, Language.EN))
+        assertEquals("Lieferantenliste_KW45_2026.pdf", PdfFilenames.buyerShoppingListFilename(45, 2026, Language.DE))
 
         // Single digit week padding & with timestamp
-        assertEquals("Lista_de_Compras_Semana_05_2026_20261112_100000.pdf", PdfFilenames.buyerShoppingListFilename(5, 2026, Language.BR, "20261112_100000"))
-        assertEquals("Buyer_Shopping_List_W05_2026_20261112_100000.pdf", PdfFilenames.buyerShoppingListFilename(5, 2026, Language.EN, "20261112_100000"))
-        assertEquals("Einkaufsliste_KW05_2026_20261112_100000.pdf", PdfFilenames.buyerShoppingListFilename(5, 2026, Language.DE, "20261112_100000"))
+        assertEquals("Lista_do_Fornecedor_Semana_05_2026_20261112_100000.pdf", PdfFilenames.buyerShoppingListFilename(5, 2026, Language.BR, "20261112_100000"))
+        assertEquals("Supplier_Shopping_List_W05_2026_20261112_100000.pdf", PdfFilenames.buyerShoppingListFilename(5, 2026, Language.EN, "20261112_100000"))
+        assertEquals("Lieferantenliste_KW05_2026_20261112_100000.pdf", PdfFilenames.buyerShoppingListFilename(5, 2026, Language.DE, "20261112_100000"))
     }
 
     @Test

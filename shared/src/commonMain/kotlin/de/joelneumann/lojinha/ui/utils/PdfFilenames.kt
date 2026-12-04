@@ -37,11 +37,11 @@ object PdfFilenames {
     }
 
     /**
-     * Returns a localized filename for the Veggie Buyer Shopping List.
+     * Returns a localized filename for the Veggie Supplier Shopping List.
      * Examples:
-     * - BR: Lista_de_Compras_Semana_45_2026.pdf
-     * - EN: Buyer_Shopping_List_W45_2026.pdf
-     * - DE: Einkaufsliste_KW45_2026.pdf
+     * - BR: Lista_do_Fornecedor_Semana_45_2026.pdf
+     * - EN: Supplier_Shopping_List_W45_2026.pdf
+     * - DE: Lieferantenliste_KW45_2026.pdf
      */
     fun buyerShoppingListFilename(
         weekOfYear: Int,
@@ -51,9 +51,9 @@ object PdfFilenames {
     ): String {
         val weekPadded = weekOfYear.toString().padStart(2, '0')
         val base = when (language) {
-            Language.BR -> "Lista_de_Compras_Semana_${weekPadded}_${isoYear}"
-            Language.EN -> "Buyer_Shopping_List_W${weekPadded}_${isoYear}"
-            Language.DE -> "Einkaufsliste_KW${weekPadded}_${isoYear}"
+            Language.BR -> "Lista_do_Fornecedor_Semana_${weekPadded}_${isoYear}"
+            Language.EN -> "Supplier_Shopping_List_W${weekPadded}_${isoYear}"
+            Language.DE -> "Lieferantenliste_KW${weekPadded}_${isoYear}"
         }
         return if (!timeStamp.isNullOrBlank()) {
             "${base}_${timeStamp}.pdf"
