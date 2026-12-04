@@ -1108,45 +1108,45 @@ private fun ShoppingListRowCard(
         }
     }
 
-    val sourceBadge: @Composable () -> Unit = {
+    val sourcePill: @Composable () -> Unit = {
         val isDiningHall = item.source == ShoppingListSource.DINING_HALL
         val badgeColor = if (isDiningHall) ColorSuccessEmerald else AccentNavy
         val badgeText = if (isDiningHall) strings.diningHallSourceBadge else strings.lojinhaSourceBadge
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            color = badgeColor.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.width(92.dp)
         ) {
-            Surface(
-                color = badgeColor.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
+            Box(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = badgeText,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = badgeColor,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            val cat = item.category?.trim()?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    val nameWithCategoryBox: @Composable (Modifier) -> Unit = { mod ->
+        val cat = item.category?.trim()?.takeIf { it.isNotBlank() }
+        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            nameBox(Modifier.fillMaxWidth())
             if (cat != null) {
-                Surface(
-                    color = SurfaceContainerLight,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, DividerBorder)
-                ) {
-                    Text(
-                        text = cat,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextSecondarySubtle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                Text(
+                    text = cat,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextSecondaryMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
         }
     }
@@ -1252,8 +1252,8 @@ private fun ShoppingListRowCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        nameBox(Modifier.fillMaxWidth())
-                        sourceBadge()
+                        nameWithCategoryBox(Modifier.fillMaxWidth())
+                        sourcePill()
                     }
                     deleteBtn()
                 }
@@ -1277,8 +1277,8 @@ private fun ShoppingListRowCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 dragHandle()
-                nameBox(Modifier.weight(1f))
-                sourceBadge()
+                nameWithCategoryBox(Modifier.weight(1f))
+                sourcePill()
                 stockBox(Modifier.width(95.dp))
                 qtyBox(Modifier.width(155.dp))
                 statusPill()

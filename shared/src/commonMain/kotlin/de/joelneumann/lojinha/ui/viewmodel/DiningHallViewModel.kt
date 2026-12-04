@@ -136,22 +136,17 @@ class DiningHallViewModel(
 
     fun requestAddToShoppingList(
         name: String,
-        product: Product?,
+        product: Product? = null,
         category: String? = null,
         estimatedPriceCents: Long? = null
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return
-        val existing = if (product != null) {
-            _shoppingItems.value.find { it.productId == product.id }
-                ?: _shoppingItems.value.find { it.name.equals(product.name, ignoreCase = true) }
-        } else {
-            _shoppingItems.value.find { it.productId == null && it.name.equals(cleanName, ignoreCase = true) }
-        }
+        val existing = _shoppingItems.value.find { it.name.equals(cleanName, ignoreCase = true) }
         _pendingQuantityRequest.value = DiningHallQuantityRequest(
             modalRequest = ShoppingListModalRequest(
-                product = product,
-                customName = product?.name ?: cleanName,
+                product = null,
+                customName = cleanName,
                 sourceNoteId = null,
                 existingItem = existing
             ),
@@ -218,19 +213,14 @@ class DiningHallViewModel(
     ): Boolean {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return false
-        val formattedQty = AdminShoppingListViewModel.formatQuantityInput(rawQuantity, product) ?: return false
+        val formattedQty = AdminShoppingListViewModel.formatQuantityInput(rawQuantity, null) ?: return false
         val cleanCategory = category?.trim()?.ifBlank { null }
 
-        val existing = if (product != null) {
-            _shoppingItems.value.find { it.productId == product.id }
-                ?: _shoppingItems.value.find { it.name.equals(product.name, ignoreCase = true) }
-        } else {
-            _shoppingItems.value.find { it.productId == null && it.name.equals(cleanName, ignoreCase = true) }
-        }
+        val existing = _shoppingItems.value.find { it.name.equals(cleanName, ignoreCase = true) }
 
         val itemToSave = if (existing != null) {
             existing.copy(
-                productId = existing.productId ?: product?.id,
+                productId = null,
                 name = cleanName,
                 quantity = formattedQty,
                 source = ShoppingListSource.DINING_HALL,
@@ -242,7 +232,7 @@ class DiningHallViewModel(
             val nextOrder = (_shoppingItems.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
             ShoppingListItem(
                 id = generateUuid(),
-                productId = product?.id,
+                productId = null,
                 name = cleanName,
                 quantity = formattedQty,
                 source = ShoppingListSource.DINING_HALL,
@@ -463,16 +453,11 @@ class DiningHallViewModel(
         val qty = rawDefaultQty.trim().ifBlank { "1" }
         val cleanCategory = category?.trim()?.ifBlank { null }
 
-        val existing = if (product != null) {
-            _masterItems.value.find { it.productId == product.id }
-                ?: _masterItems.value.find { it.name.equals(product.name, ignoreCase = true) }
-        } else {
-            _masterItems.value.find { it.productId == null && it.name.equals(cleanName, ignoreCase = true) }
-        }
+        val existing = _masterItems.value.find { it.name.equals(cleanName, ignoreCase = true) }
 
         val itemToSave = if (existing != null) {
             existing.copy(
-                productId = existing.productId ?: product?.id,
+                productId = null,
                 name = cleanName,
                 defaultQuantity = qty,
                 category = cleanCategory ?: existing.category,
@@ -482,7 +467,7 @@ class DiningHallViewModel(
             val nextOrder = (_masterItems.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
             DiningHallMasterItem(
                 id = generateUuid(),
-                productId = product?.id,
+                productId = null,
                 name = cleanName,
                 defaultQuantity = qty,
                 category = cleanCategory,

@@ -571,7 +571,6 @@ fun DiningHallPortalScreen(
                                             val globalIdx = orderedVisibleShoppingItems.indexOfFirst { it.id == item.id }
                                             DiningHallShoppingRow(
                                                 item = item,
-                                                linkedProduct = item.productId?.let { productsById[it] },
                                                 isSelected = item.id in selectedShoppingIds,
                                                 onToggleSelect = { viewModel.toggleShoppingSelection(item.id) },
                                                 qtyFocusRequester = qtyFocusRequesters[item.id],
@@ -755,19 +754,17 @@ fun DiningHallPortalScreen(
 
                                     if (!isCollapsed) {
                                         itemsIndexed(sectionItems, key = { _, it -> it.id }) { _, item ->
-                                            val linkedProduct = item.productId?.let { productsById[it] }
                                             DiningHallMasterRow(
                                                 item = item,
-                                                linkedProduct = linkedProduct,
                                                 isSelected = item.id in selectedMasterIds,
                                                 onToggleSelect = { viewModel.toggleMasterSelection(item.id) },
                                                 onEdit = { editingMasterItem = item },
                                                 onAddSingle = {
                                                     viewModel.requestAddToShoppingList(
                                                         name = item.name,
-                                                        product = linkedProduct,
+                                                        product = null,
                                                         category = item.category,
-                                                        estimatedPriceCents = item.estimatedPriceCents
+                                                        estimatedPriceCents = null
                                                     )
                                                 }
                                             )
@@ -1457,7 +1454,6 @@ private fun EditMasterItemDialog(
 @Composable
 private fun DiningHallShoppingRow(
     item: ShoppingListItem,
-    linkedProduct: Product?,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     qtyFocusRequester: FocusRequester?,
@@ -1466,16 +1462,9 @@ private fun DiningHallShoppingRow(
     onRemoveZeroQuantity: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val strings = I18n.current
     val focusManager = LocalFocusManager.current
-    val unitType = linkedProduct?.unitType
-    val unitLabel = when (unitType) {
-        UnitType.PIECE -> strings.unitPieceBadge
-        UnitType.WEIGHT -> "kg"
-        null -> null
-    }
-    val editableQty = remember(item.id, item.quantity, unitType) {
-        AdminShoppingListViewModel.extractEditableNumericPart(item.quantity, unitType)
+    val editableQty = remember(item.id, item.quantity) {
+        item.quantity.trim()
     }
 
     var qtyField by remember(item.id, editableQty) { mutableStateOf(TextFieldValue(editableQty)) }
@@ -1484,11 +1473,11 @@ private fun DiningHallShoppingRow(
         if (isZeroQuantityText(qtyField.text)) {
             onRemoveZeroQuantity()
         } else {
-            val normalizedQty = AdminShoppingListViewModel.normalizeInlineQuantity(qtyField.text, unitType)
-            if (normalizedQty == null) {
+            val cleanQty = qtyField.text.trim()
+            if (cleanQty.isBlank()) {
                 qtyField = TextFieldValue(editableQty)
-            } else if (normalizedQty != item.quantity) {
-                onUpdateQuantity(normalizedQty)
+            } else if (cleanQty != item.quantity) {
+                onUpdateQuantity(cleanQty)
             }
         }
     }
@@ -1524,21 +1513,6 @@ private fun DiningHallShoppingRow(
                 modifier = Modifier.weight(1f)
             )
 
-            if (linkedProduct != null) {
-                Surface(
-                    color = AccentNavy.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text(
-                        text = strings.lojinhaSourceBadge,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AccentNavy,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
             Row(
                 modifier = Modifier.width(135.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1546,11 +1520,7 @@ private fun DiningHallShoppingRow(
             ) {
                 DiningHallInlineTextField(
                     value = qtyField,
-                    onValueChange = { newVal ->
-                        if (AdminShoppingListViewModel.isAllowedQuantityText(newVal.text, unitType)) {
-                            qtyField = newVal
-                        }
-                    },
+                    onValueChange = { qtyField = it },
                     onCommit = commitIfChanged,
                     onCancel = resetAndClearFocus,
                     onEnterAction = {
@@ -1563,14 +1533,6 @@ private fun DiningHallShoppingRow(
                     focusRequester = qtyFocusRequester,
                     modifier = Modifier.weight(1f)
                 )
-                if (unitLabel != null) {
-                    Text(
-                        text = unitLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextSecondaryMuted
-                    )
-                }
             }
 
             IconButton(
@@ -1586,7 +1548,6 @@ private fun DiningHallShoppingRow(
 @Composable
 private fun DiningHallMasterRow(
     item: DiningHallMasterItem,
-    linkedProduct: Product?,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onEdit: () -> Unit,
@@ -1618,20 +1579,6 @@ private fun DiningHallMasterRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (linkedProduct != null) {
-                Surface(
-                    color = AccentNavy.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text(
-                        text = strings.lojinhaSourceBadge,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AccentNavy,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
-                }
-            }
             IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Edit, contentDescription = null, tint = PrimaryNavy, modifier = Modifier.size(18.dp))
             }
