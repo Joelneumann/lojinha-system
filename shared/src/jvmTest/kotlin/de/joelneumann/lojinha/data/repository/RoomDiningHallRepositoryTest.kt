@@ -81,16 +81,12 @@ class RoomDiningHallRepositoryTest {
         masterRepo.addOrUpdateItem(
             DiningHallMasterItem(
                 name = "Sabão em pó",
-                defaultQuantity = "2",
-                category = "Limpeza",
-                estimatedPriceCents = 1500L
+                category = "Limpeza"
             )
         )
         masterRepo.addOrUpdateItem(
             DiningHallMasterItem(
-                productId = "prod-rice",
                 name = "Arroz",
-                defaultQuantity = "4",
                 category = "Fardos"
             )
         )
@@ -98,8 +94,7 @@ class RoomDiningHallRepositoryTest {
         val items = masterRepo.getAllItems()
         assertEquals(2, items.size)
         assertEquals("Limpeza", items[0].category)
-        assertEquals(1500L, items[0].estimatedPriceCents)
-        assertEquals("prod-rice", items[1].productId)
+        assertEquals("Arroz", items[1].name)
 
         masterRepo.deleteItem(items[0].id)
         assertEquals(1, masterRepo.getAllItems().size)

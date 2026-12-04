@@ -78,6 +78,7 @@ fun TransactionHistoryScreen(
     val selectedSecondaryCurrency by viewModel.selectedSecondaryCurrency.collectAsState()
     val selectedAvatar by viewModel.selectedAvatar.collectAsState()
     val selectedRequirePinOnKiosk by viewModel.selectedRequirePinOnKiosk.collectAsState()
+    val selectedBarcodeBypassPin by viewModel.selectedBarcodeBypassPin.collectAsState()
     val relatedTransactionsMap by viewModel.relatedTransactionsMap.collectAsState()
 
     LaunchedEffect(user.id) {
@@ -101,6 +102,7 @@ fun TransactionHistoryScreen(
         selectedSecondaryCurrency = selectedSecondaryCurrency,
         selectedAvatar = selectedAvatar,
         selectedRequirePinOnKiosk = selectedRequirePinOnKiosk,
+        selectedBarcodeBypassPin = selectedBarcodeBypassPin,
         isNetworkPortal = isNetworkPortal,
         showHeaderAndBalance = showHeaderAndBalance,
         onContinueShopping = onContinueShopping,
@@ -150,6 +152,10 @@ fun TransactionHistoryScreen(
             onUserInteracted(true)
             viewModel.updateRequirePinOnKiosk(req)
         },
+        onUpdateBarcodeBypassPin = { bypass ->
+            onUserInteracted(true)
+            viewModel.updateBarcodeBypassPin(bypass)
+        },
         onSaveUserSettings = { removePin ->
             onUserInteracted(true)
             viewModel.saveUserSettings(user, removePin = removePin, onSaved = onUserUpdated)
@@ -177,6 +183,7 @@ fun TransactionHistoryContent(
     selectedSecondaryCurrency: SecondaryCurrency,
     selectedAvatar: UserAvatarConfig,
     selectedRequirePinOnKiosk: Boolean = user.requirePinOnKiosk,
+    selectedBarcodeBypassPin: Boolean = user.barcodeBypassPin,
     isNetworkPortal: Boolean = false,
     showHeaderAndBalance: Boolean = true,
     onContinueShopping: () -> Unit,
@@ -193,6 +200,7 @@ fun TransactionHistoryContent(
     onUpdateSecondaryCurrency: (SecondaryCurrency) -> Unit,
     onUpdateAvatar: (UserAvatarConfig) -> Unit,
     onUpdateRequirePinOnKiosk: (Boolean) -> Unit = {},
+    onUpdateBarcodeBypassPin: (Boolean) -> Unit = {},
     onSaveUserSettings: (removePin: Boolean) -> Unit,
     onExportPdf: (() -> Unit)? = null,
     onUserInteracted: (force: Boolean) -> Unit = {}
@@ -426,12 +434,14 @@ fun TransactionHistoryContent(
                 selectedSecondaryCurrency = selectedSecondaryCurrency,
                 selectedAvatar = selectedAvatar,
                 selectedRequirePinOnKiosk = selectedRequirePinOnKiosk,
+                selectedBarcodeBypassPin = selectedBarcodeBypassPin,
                 isNetworkPortal = isNetworkPortal,
                 onPinInputChange = onUpdatePinInput,
                 onLanguageSelect = onUpdateLanguage,
                 onSecondaryCurrencySelect = onUpdateSecondaryCurrency,
                 onAvatarSelect = onUpdateAvatar,
                 onRequirePinOnKioskChange = onUpdateRequirePinOnKiosk,
+                onBarcodeBypassPinChange = onUpdateBarcodeBypassPin,
                 onDismiss = onCloseSettingsModal,
                 onSave = onSaveUserSettings,
                 onUserInteracted = onUserInteracted

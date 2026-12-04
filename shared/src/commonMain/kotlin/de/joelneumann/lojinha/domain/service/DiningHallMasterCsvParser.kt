@@ -82,7 +82,6 @@ object DiningHallMasterCsvParser {
             result.add(
                 DiningHallMasterItem(
                     name = name,
-                    defaultQuantity = "1",
                     category = category
                 )
             )
@@ -101,13 +100,11 @@ object DiningHallMasterCsvParser {
                 continue
             }
             val category = row.getOrNull(0)?.trim()?.ifBlank { null }
-            val qty = row.getOrNull(1)?.trim()?.ifBlank { "1" } ?: "1"
             val name = row.getOrNull(2)?.trim().orEmpty()
             if (name.isBlank()) continue
             result.add(
                 DiningHallMasterItem(
                     name = name,
-                    defaultQuantity = qty,
                     category = category
                 )
             )
@@ -155,7 +152,6 @@ object DiningHallMasterCsvParser {
             result.add(
                 DiningHallMasterItem(
                     name = col1,
-                    defaultQuantity = col0.ifBlank { "1" },
                     category = currentCategory
                 )
             )

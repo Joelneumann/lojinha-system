@@ -1607,9 +1607,10 @@ class LojinhaAdminServer(
                             val round = repo.getRoundById(id) ?: return@get call.respond(HttpStatusCode.NotFound)
                             val entries = repo.getEntriesForRound(id)
                             val products = repo.getAllVeggieProductsIncludingDeleted()
+                            val users = userRepository.getAllUsers()
                             val language = call.parseLanguageParam()
                             try {
-                                val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(round, entries, language, products)
+                                val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(round, entries, language, products, users = users)
                                 repo.markBuyerPdfExported(id, System.currentTimeMillis())
                                 val isoWeek = IsoWeekUtils.fromEpochMillis(round.openedAt)
                                 val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
@@ -1732,19 +1733,27 @@ class LojinhaAdminServer(
                         } else {
                             user.pin
                         }
+                        val effectiveRequirePin = if (updatedPinHash.isNullOrBlank()) true else req.requirePinOnKiosk
+                        val hasBarcode = !user.userBarcode.isNullOrBlank() || !user.userBarcodeNumber.isNullOrBlank()
+                        val effectiveBarcodeBypassPin = !updatedPinHash.isNullOrBlank() &&
+                            effectiveRequirePin &&
+                            hasBarcode &&
+                            req.barcodeBypassPin
                         val updatedUser = userRepository.updateCustomerSettings(
                             userId = user.id,
                             language = req.language,
                             secondaryCurrency = req.secondaryCurrency ?: user.secondaryCurrency,
                             avatar = req.avatar ?: user.avatar,
                             pinHash = updatedPinHash,
-                            requirePinOnKiosk = req.requirePinOnKiosk
+                            requirePinOnKiosk = effectiveRequirePin,
+                            barcodeBypassPin = effectiveBarcodeBypassPin
                         ) ?: user.copy(
                             language = req.language,
                             secondaryCurrency = req.secondaryCurrency ?: user.secondaryCurrency,
                             avatar = req.avatar ?: user.avatar,
                             pin = updatedPinHash,
-                            requirePinOnKiosk = req.requirePinOnKiosk
+                            requirePinOnKiosk = effectiveRequirePin,
+                            barcodeBypassPin = effectiveBarcodeBypassPin
                         )
                         if (!cleanNewPin.isNullOrBlank()) {
                             val currentTokenHash = call.request.cookies[CUSTOMER_COOKIE_NAME]?.let { hashToken(it) }
@@ -2060,7 +2069,7 @@ class LojinhaAdminServer(
                         if (item.name.isBlank()) {
                             return@post call.respond(HttpStatusCode.BadRequest, "Name cannot be blank")
                         }
-                        repo.addOrUpdateItem(item.copy(defaultQuantity = item.defaultQuantity.trim().ifBlank { "1" }))
+                        repo.addOrUpdateItem(item)
                         call.respond(HttpStatusCode.OK)
                     }
 
@@ -2072,7 +2081,7 @@ class LojinhaAdminServer(
                         if (item.id.isBlank() || item.name.isBlank()) {
                             return@put call.respond(HttpStatusCode.BadRequest, "ID and name cannot be blank")
                         }
-                        repo.updateItem(item.copy(defaultQuantity = item.defaultQuantity.trim().ifBlank { "1" }))
+                        repo.updateItem(item)
                         call.respond(HttpStatusCode.OK)
                     }
 
@@ -2104,16 +2113,15 @@ class LojinhaAdminServer(
                         val masterById = masterRepo.getAllItems().associateBy { it.id }
                         for (selection in req.selections) {
                             val masterItem = masterById[selection.masterItemId] ?: continue
-                            val qty = selection.quantity?.trim()?.ifBlank { null } ?: masterItem.defaultQuantity
+                            val qty = selection.quantity?.trim()?.ifBlank { null } ?: "1"
                             shoppingRepo.addOrUpdateItem(
                                 ShoppingListItem(
                                     id = "",
-                                    productId = masterItem.productId,
+                                    productId = null,
                                     name = masterItem.name,
-                                    quantity = qty.ifBlank { "1" },
+                                    quantity = qty,
                                     source = ShoppingListSource.DINING_HALL,
-                                    category = masterItem.category,
-                                    estimatedPriceCents = masterItem.estimatedPriceCents
+                                    category = masterItem.category
                                 )
                             )
                         }
@@ -2333,6 +2341,7 @@ class LojinhaAdminServer(
                         }
                         val entries = repo.getEntriesForRound(round.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val users = userRepository.getAllUsers()
                         val settlements = repo.getProductSettlementsForRound(round.id).map {
                             BuyerProductPriceDraft(
                                 productId = it.veggieProductId,
@@ -2348,7 +2357,8 @@ class LojinhaAdminServer(
                                 language = language,
                                 products = products,
                                 filledSettlements = settlements,
-                                filledBuyerOperationFeeCents = round.buyerOperationFeeCents
+                                filledBuyerOperationFeeCents = round.buyerOperationFeeCents,
+                                users = users
                             )
                             val isoWeek = IsoWeekUtils.fromEpochMillis(round.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
@@ -2370,9 +2380,10 @@ class LojinhaAdminServer(
                         }
                         val entries = repo.getEntriesForRound(activeRound.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val users = userRepository.getAllUsers()
                         val language = call.parseLanguageParam()
                         try {
-                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(activeRound, entries, language, products)
+                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(activeRound, entries, language, products, users = users)
                             repo.markBuyerPortalPdfExported(activeRound.id, System.currentTimeMillis())
                             val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
@@ -2395,6 +2406,7 @@ class LojinhaAdminServer(
                         }
                         val entries = repo.getEntriesForRound(activeRound.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
+                        val users = userRepository.getAllUsers()
                         val language = call.parseLanguageParam()
                         try {
                             val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
@@ -2408,7 +2420,8 @@ class LojinhaAdminServer(
                                         totalSpentCents = it.totalSpentCents?.coerceAtLeast(0L)
                                     )
                                 },
-                                filledBuyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L)
+                                filledBuyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L),
+                                users = users
                             )
                             val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)

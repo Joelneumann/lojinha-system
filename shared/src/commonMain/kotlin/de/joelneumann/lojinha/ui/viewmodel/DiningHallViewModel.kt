@@ -32,8 +32,7 @@ enum class DiningHallPortalTab {
 
 data class DiningHallQuantityRequest(
     val modalRequest: ShoppingListModalRequest,
-    val category: String? = null,
-    val estimatedPriceCents: Long? = null
+    val category: String? = null
 )
 
 class DiningHallViewModel(
@@ -137,8 +136,7 @@ class DiningHallViewModel(
     fun requestAddToShoppingList(
         name: String,
         product: Product? = null,
-        category: String? = null,
-        estimatedPriceCents: Long? = null
+        category: String? = null
     ) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return
@@ -150,8 +148,7 @@ class DiningHallViewModel(
                 sourceNoteId = null,
                 existingItem = existing
             ),
-            category = category?.trim()?.ifBlank { null },
-            estimatedPriceCents = estimatedPriceCents
+            category = category?.trim()?.ifBlank { null }
         )
     }
 
@@ -171,8 +168,7 @@ class DiningHallViewModel(
             name = name,
             rawQuantity = rawQuantity,
             product = req.modalRequest.product,
-            category = effectiveCategory,
-            estimatedPriceCents = req.estimatedPriceCents
+            category = effectiveCategory
         )
         if (ok) {
             _pendingQuantityRequest.value = null
@@ -208,8 +204,7 @@ class DiningHallViewModel(
         name: String,
         rawQuantity: String,
         product: Product?,
-        category: String? = null,
-        estimatedPriceCents: Long? = null
+        category: String? = null
     ): Boolean {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return false
@@ -225,7 +220,6 @@ class DiningHallViewModel(
                 quantity = formattedQty,
                 source = ShoppingListSource.DINING_HALL,
                 category = cleanCategory ?: existing.category,
-                estimatedPriceCents = estimatedPriceCents ?: existing.estimatedPriceCents,
                 isConfirmedForCurrentExport = true
             )
         } else {
@@ -237,7 +231,6 @@ class DiningHallViewModel(
                 quantity = formattedQty,
                 source = ShoppingListSource.DINING_HALL,
                 category = cleanCategory,
-                estimatedPriceCents = estimatedPriceCents,
                 sortOrder = nextOrder,
                 createdAt = currentTimeMillis(),
                 isConfirmedForCurrentExport = true
@@ -271,8 +264,7 @@ class DiningHallViewModel(
         id: String,
         newName: String,
         newQuantity: String,
-        newCategory: String?,
-        newEstimatedPriceCents: Long?
+        newCategory: String?
     ) {
         val current = _shoppingItems.value.find { it.id == id } ?: return
         val unitType = current.productId?.let { _productsById.value[it]?.unitType }
@@ -282,8 +274,7 @@ class DiningHallViewModel(
 
         if (cleanName == current.name &&
             normalizedQty == current.quantity &&
-            cleanCategory == current.category &&
-            newEstimatedPriceCents == current.estimatedPriceCents
+            cleanCategory == current.category
         ) {
             return
         }
@@ -292,7 +283,6 @@ class DiningHallViewModel(
             name = cleanName,
             quantity = normalizedQty,
             category = cleanCategory,
-            estimatedPriceCents = newEstimatedPriceCents,
             isConfirmedForCurrentExport = true
         )
         val previous = _shoppingItems.value
@@ -443,35 +433,25 @@ class DiningHallViewModel(
 
     fun addMasterItem(
         name: String,
-        rawDefaultQty: String,
-        product: Product?,
-        category: String? = null,
-        estimatedPriceCents: Long? = null
+        category: String? = null
     ): Boolean {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return false
-        val qty = rawDefaultQty.trim().ifBlank { "1" }
         val cleanCategory = category?.trim()?.ifBlank { null }
 
         val existing = _masterItems.value.find { it.name.equals(cleanName, ignoreCase = true) }
 
         val itemToSave = if (existing != null) {
             existing.copy(
-                productId = null,
                 name = cleanName,
-                defaultQuantity = qty,
-                category = cleanCategory ?: existing.category,
-                estimatedPriceCents = estimatedPriceCents ?: existing.estimatedPriceCents
+                category = cleanCategory ?: existing.category
             )
         } else {
             val nextOrder = (_masterItems.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
             DiningHallMasterItem(
                 id = generateUuid(),
-                productId = null,
                 name = cleanName,
-                defaultQuantity = qty,
                 category = cleanCategory,
-                estimatedPriceCents = estimatedPriceCents,
                 sortOrder = nextOrder,
                 createdAt = currentTimeMillis()
             )
@@ -503,28 +483,21 @@ class DiningHallViewModel(
     fun updateMasterItemInPlace(
         id: String,
         newName: String,
-        newDefaultQty: String,
-        newCategory: String?,
-        newEstimatedPriceCents: Long?
+        newCategory: String?
     ) {
         val current = _masterItems.value.find { it.id == id } ?: return
         val cleanName = newName.trim().ifBlank { current.name }
-        val cleanQty = newDefaultQty.trim().ifBlank { current.defaultQuantity }
         val cleanCategory = newCategory?.trim()?.ifBlank { null }
 
         if (cleanName == current.name &&
-            cleanQty == current.defaultQuantity &&
-            cleanCategory == current.category &&
-            newEstimatedPriceCents == current.estimatedPriceCents
+            cleanCategory == current.category
         ) {
             return
         }
 
         val updated = current.copy(
             name = cleanName,
-            defaultQuantity = cleanQty,
-            category = cleanCategory,
-            estimatedPriceCents = newEstimatedPriceCents
+            category = cleanCategory
         )
         val previous = _masterItems.value
         _masterItems.value = previous.map { if (it.id == id) updated else it }

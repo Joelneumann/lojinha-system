@@ -130,6 +130,7 @@ fun CustomerNetworkPortalScreen(
     val selectedSecondaryCurrency by historyViewModel.selectedSecondaryCurrency.collectAsState()
     val selectedAvatar by historyViewModel.selectedAvatar.collectAsState()
     val selectedRequirePinOnKiosk by historyViewModel.selectedRequirePinOnKiosk.collectAsState()
+    val selectedBarcodeBypassPin by historyViewModel.selectedBarcodeBypassPin.collectAsState()
 
     val selectedProductForDetail by veggieViewModel.selectedProductForDetail.collectAsState()
     val favoriteProductIds by veggieViewModel.favoriteProductIds.collectAsState()
@@ -345,12 +346,14 @@ fun CustomerNetworkPortalScreen(
             selectedSecondaryCurrency = selectedSecondaryCurrency,
             selectedAvatar = selectedAvatar,
             selectedRequirePinOnKiosk = selectedRequirePinOnKiosk,
+            selectedBarcodeBypassPin = selectedBarcodeBypassPin,
             isNetworkPortal = true,
             onPinInputChange = { historyViewModel.updatePinInput(it) },
             onLanguageSelect = { historyViewModel.updateLanguage(it) },
             onSecondaryCurrencySelect = { historyViewModel.updateSecondaryCurrency(it) },
             onAvatarSelect = { historyViewModel.updateAvatar(it) },
             onRequirePinOnKioskChange = { historyViewModel.updateRequirePinOnKiosk(it) },
+            onBarcodeBypassPinChange = { historyViewModel.updateBarcodeBypassPin(it) },
             onDismiss = { historyViewModel.closeSettingsModal() },
             onSave = { removePin ->
                 historyViewModel.saveUserSettings(user, removePin = removePin) { updated ->

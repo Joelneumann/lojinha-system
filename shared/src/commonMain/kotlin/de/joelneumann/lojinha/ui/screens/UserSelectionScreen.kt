@@ -66,8 +66,10 @@ fun UserSelectionScreen(
         adminPasswordError = adminPasswordError,
         onOpenAdminAuthDialog = viewModel::openAdminAuthDialog,
         onSearchQueryChange = viewModel::updateSearchQuery,
-        onSearchSubmitted = { viewModel.onSearchSubmitted(settings.globalMarkupPercent, onUserLoggedIn) },
-        onUserClick = { user -> viewModel.onUserCardClicked(user, onUserLoggedIn) },
+        onSearchSubmitted = { isBarcodeScan ->
+            viewModel.onSearchSubmitted(settings.globalMarkupPercent, isBarcodeScan = isBarcodeScan, onLoginSuccess = onUserLoggedIn)
+        },
+        onUserClick = { user -> viewModel.onUserCardClicked(user, onLoginSuccess = onUserLoggedIn) },
         onPinChange = viewModel::updatePinInput,
         onPinSubmit = { viewModel.submitPin(settings.adminPasswordHash, onUserLoggedIn) },
         onPinDismiss = viewModel::cancelPinDialog,
@@ -92,7 +94,7 @@ fun UserSelectionContent(
     adminPasswordError: String?,
     onOpenAdminAuthDialog: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onSearchSubmitted: () -> Unit,
+    onSearchSubmitted: (isBarcodeScan: Boolean) -> Unit,
     onUserClick: (User) -> Unit,
     onPinChange: (String) -> Unit,
     onPinSubmit: () -> Unit,
@@ -188,7 +190,7 @@ fun UserSelectionContent(
                     query = searchQuery,
                     onQueryChange = onSearchQueryChange,
                     placeholder = strings.searchUserPlaceholder,
-                    onSearchSubmitted = onSearchSubmitted,
+                    onScanAwareSearchSubmitted = onSearchSubmitted,
                     focusRequester = focusRequester,
                     onKeyDown = { keyEvent ->
                         if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.F12) {

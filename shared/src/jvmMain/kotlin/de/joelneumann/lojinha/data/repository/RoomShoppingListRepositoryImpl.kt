@@ -50,7 +50,6 @@ class RoomShoppingListRepositoryImpl(
                     name = trimmedName,
                     quantity = trimmedQty,
                     category = cleanCategory ?: existing.category,
-                    estimatedPriceCents = item.estimatedPriceCents ?: existing.estimatedPriceCents,
                     isConfirmedForCurrentExport = true
                 )
                 dao.updateItem(updated)
@@ -63,7 +62,6 @@ class RoomShoppingListRepositoryImpl(
                     quantity = trimmedQty,
                     source = targetSource,
                     category = cleanCategory,
-                    estimatedPriceCents = item.estimatedPriceCents,
                     sortOrder = nextOrder,
                     createdAt = if (item.createdAt <= 0L) System.currentTimeMillis() else item.createdAt,
                     lastExportedName = null,
@@ -90,7 +88,6 @@ class RoomShoppingListRepositoryImpl(
                 name = cleanName,
                 quantity = cleanQty,
                 category = cleanCategory,
-                estimatedPriceCents = item.estimatedPriceCents,
                 isConfirmedForCurrentExport = item.isConfirmedForCurrentExport ||
                     (existing.name != cleanName || existing.quantity != cleanQty)
             )

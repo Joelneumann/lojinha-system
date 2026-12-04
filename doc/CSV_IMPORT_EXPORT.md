@@ -55,6 +55,8 @@ Discontinued Soda,7891234567890,3.00,PIECE,0,,false
 | `avatarEmoji` | `avatar_emoji`, `emoji` | String | Optional | Emoji icon if avatarType is `EMOJI` (e.g., `☕`, `🚀`, `⭐`). |
 | `avatarColor` | `avatar_color`, `color` | Hex Color | Optional | Background hex color (e.g., `#1E293B`, `#2563EB`). |
 | `requirePinOnKiosk` | `require_pin_on_kiosk` | Boolean | Optional | Whether PIN is required on the Desktop POS kiosk (`true` or `false`). Default: `true`. |
+| `barcodeBypassPin` | `barcode_bypass_pin` | Boolean | Optional | Whether scanning the user's barcode on the Desktop POS kiosk bypasses the PIN prompt (`true` or `false`). Default: `false`. |
+| `separateBuyerPdfPacking` | `separate_buyer_pdf_packing` | Boolean | Optional | Whether this user's veggie orders are packed in a separate section on the Supplier Shopping List PDF (`true` or `false`). Default: `false`. |
 
 ### Example `users.csv`
 
@@ -109,7 +111,8 @@ Ana Costa,0.00,pt-BR,NONE,,,true,INITIALS,,#DC2626
 | `allowDecimals` | `allow_decimals`, `decimals` | Boolean | Optional | Used when auto-creating a new custom unit type (`true`/`false`, `1`/`0`). Default: `false`. |
 | `deliveryUnitTypeId` | `delivery_unit_type_id` | String | Optional | Optional delivery/settlement unit type ID (e.g., `unit-pack`). Blank clears it; unknown IDs preserve the existing value with a warning. |
 | `imageFileName` | `image`, `image_file_name` | String | Optional | Image filename key inside `~/.lojinha/veggie_images/`. |
-| `excludeFromBuyerPdf` | `exclude_from_buyer_pdf`, `excludeBuyerPdf` | Boolean | Optional | Excludes product from the Buyer Shopping List PDF (`true`/`false`, `1`/`0`). Default: `false`. |
+| `excludeFromBuyerPdf` | `exclude_from_buyer_pdf`, `excludeBuyerPdf` | Boolean | Optional | Excludes product from the Supplier Shopping List PDF (`true`/`false`, `1`/`0`). Default: `false`. |
+| `separateBuyerPdfPacking` | `separate_buyer_pdf_packing` | Boolean | Optional | Places this product in a separate packing section on the Supplier Shopping List PDF (`true`/`false`, `1`/`0`). Default: `false`. |
 | `isActive` | `active`, `is_active` | Boolean | Optional | `true` or `false` (`1` or `0`). Default: `true` (forced `false` when `isDeleted` is `true`). |
 | `isDeleted` | `deleted`, `is_deleted` | Boolean | Optional | Soft-delete status (`true` or `false`). Default: `false`. |
 
@@ -127,7 +130,7 @@ When running a CSV backup routine, Lojinha creates a folder (`lojinha_csv_export
 Exported files include:
 
 1. **`products.csv`**: Full product catalog (`id;name;barcodes;basePrice;unitType;stockQuantity;customMarkupPercent;isActive`).
-2. **`users.csv`**: All accounts including nicknames, balances, avatar configs, kiosk PIN enforcement, and hashed PINs (`id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk`).
+2. **`users.csv`**: All accounts including nicknames, balances, avatar configs, kiosk PIN enforcement, barcode PIN bypass, separate supplier PDF packing, and hashed PINs (`id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin;separateBuyerPdfPacking`).
 3. **`transactions.csv`**: Complete audit ledger with columns:
    ```csv
    id;userId;userNameSnapshot;timestamp;type;referenceTransactionId;note;totalAmount;itemCount;items;userBalanceBefore;userBalanceAfter
@@ -140,7 +143,7 @@ Exported files include:
    ```csv
    id;userId;userNameSnapshot;timestamp;message
    ```
-6. **`veggie_products.csv`**: Veggie catalog (`id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;isActive;isDeleted;deliveryUnitTypeId`).
+6. **`veggie_products.csv`**: Veggie catalog (`id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;separateBuyerPdfPacking;isActive;isDeleted;deliveryUnitTypeId`).
 7. **`veggie_orders.csv`**: Veggie order rounds, entries, and per-product settlements (`roundId;isoYear;weekOfYear;openedAt;closedAt;settledAt;status;buyerOperationFee;transportFee;transporterUserId;entryId;userId;userName;veggieProductId;veggieName;unitName;allowDecimals;orderedQuantity;actualQuantity;marketUnitPrice;productTotalSpent;effectiveUnitPrice;finalItemTotal;deliveryUnitName;deliveryAllowDecimals`).
 
 ---

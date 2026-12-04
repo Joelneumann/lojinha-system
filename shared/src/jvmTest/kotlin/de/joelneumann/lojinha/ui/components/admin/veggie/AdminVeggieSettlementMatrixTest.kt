@@ -1,6 +1,7 @@
 package de.joelneumann.lojinha.ui.components.admin.veggie
 
 import de.joelneumann.lojinha.domain.model.VeggieQuantityScaling
+import de.joelneumann.lojinha.domain.model.VeggieRoundStatus
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -41,5 +42,39 @@ class AdminVeggieSettlementMatrixTest {
 
         assertFalse(isDeliveredDifferentFromOrdered("", 0L, deliveryAllowDecimals = false))
         assertFalse(isDeliveredDifferentFromOrdered("", 0L, deliveryAllowDecimals = true))
+    }
+
+    @Test
+    fun testProductPriceMissingOrZeroWhenBothEmptyOrZero() {
+        assertTrue(isProductPriceMissingOrZero(null, null))
+        assertTrue(isProductPriceMissingOrZero("", ""))
+        assertTrue(isProductPriceMissingOrZero("   ", "   "))
+        assertTrue(isProductPriceMissingOrZero("0", ""))
+        assertTrue(isProductPriceMissingOrZero("", "0,00"))
+        assertTrue(isProductPriceMissingOrZero("0,00", "0.00"))
+        assertTrue(isProductPriceMissingOrZero("0", "0"))
+    }
+
+    @Test
+    fun testProductPriceNotMissingWhenEitherFieldIsPositive() {
+        assertFalse(isProductPriceMissingOrZero("5,00", ""))
+        assertFalse(isProductPriceMissingOrZero("5.00", "0,00"))
+        assertFalse(isProductPriceMissingOrZero("", "12,50"))
+        assertFalse(isProductPriceMissingOrZero("0,00", "12.50"))
+        assertFalse(isProductPriceMissingOrZero("5,00", "10,00"))
+    }
+
+    @Test
+    fun testShouldHighlightMissingPriceRespectsRoundStatus() {
+        assertFalse(shouldHighlightMissingPrice(null, "", ""))
+        assertFalse(shouldHighlightMissingPrice(VeggieRoundStatus.OPEN, "", ""))
+        assertFalse(shouldHighlightMissingPrice(VeggieRoundStatus.OPEN, "0,00", "0,00"))
+
+        assertTrue(shouldHighlightMissingPrice(VeggieRoundStatus.CLOSED, "", ""))
+        assertTrue(shouldHighlightMissingPrice(VeggieRoundStatus.CLOSED, "0", "0,00"))
+        assertTrue(shouldHighlightMissingPrice(VeggieRoundStatus.SETTLED, "0,00", ""))
+
+        assertFalse(shouldHighlightMissingPrice(VeggieRoundStatus.CLOSED, "4,50", "0,00"))
+        assertFalse(shouldHighlightMissingPrice(VeggieRoundStatus.SETTLED, "", "15,00"))
     }
 }

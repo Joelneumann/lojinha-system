@@ -68,7 +68,9 @@ class RoomUserRepositoryImpl(
                 avatarType = entity.avatarType,
                 avatarEmoji = entity.avatarEmoji,
                 avatarColor = entity.avatarColor,
-                requirePinOnKiosk = entity.requirePinOnKiosk
+                requirePinOnKiosk = entity.requirePinOnKiosk,
+                barcodeBypassPin = entity.barcodeBypassPin,
+                separateBuyerPdfPacking = entity.separateBuyerPdfPacking
             )
             if (existing.name != entity.name) {
                 veggieOrderDao?.updateUserNameSnapshotInUnsettledRounds(entity.id, entity.name)
@@ -87,7 +89,8 @@ class RoomUserRepositoryImpl(
         secondaryCurrency: de.joelneumann.lojinha.domain.model.SecondaryCurrency,
         avatar: de.joelneumann.lojinha.domain.model.UserAvatarConfig,
         pinHash: String?,
-        requirePinOnKiosk: Boolean
+        requirePinOnKiosk: Boolean,
+        barcodeBypassPin: Boolean
     ): User? {
         userDao.updateCustomerSettings(
             id = userId,
@@ -97,7 +100,8 @@ class RoomUserRepositoryImpl(
             avatarType = avatar.type.name,
             avatarEmoji = avatar.emoji,
             avatarColor = avatar.colorHex,
-            requirePinOnKiosk = requirePinOnKiosk
+            requirePinOnKiosk = requirePinOnKiosk,
+            barcodeBypassPin = barcodeBypassPin
         )
         onDataChanged?.invoke()
         return userDao.getUserById(userId)?.toDomain()

@@ -66,6 +66,9 @@ class TransactionHistoryViewModel(
     private val _selectedRequirePinOnKiosk = MutableStateFlow(true)
     val selectedRequirePinOnKiosk: StateFlow<Boolean> = _selectedRequirePinOnKiosk.asStateFlow()
 
+    private val _selectedBarcodeBypassPin = MutableStateFlow(false)
+    val selectedBarcodeBypassPin: StateFlow<Boolean> = _selectedBarcodeBypassPin.asStateFlow()
+
     private var currentUserId: String? = null
 
     private val _currentPage = MutableStateFlow(0)
@@ -166,6 +169,7 @@ class TransactionHistoryViewModel(
         _selectedSecondaryCurrency.value = user.secondaryCurrency
         _selectedAvatar.value = user.avatar
         _selectedRequirePinOnKiosk.value = user.requirePinOnKiosk
+        _selectedBarcodeBypassPin.value = user.barcodeBypassPin
         _showSettingsModal.value = true
     }
 
@@ -221,15 +225,27 @@ class TransactionHistoryViewModel(
         _selectedRequirePinOnKiosk.value = require
     }
 
+    fun updateBarcodeBypassPin(bypass: Boolean) {
+        _selectedBarcodeBypassPin.value = bypass
+    }
+
     fun saveUserSettings(user: User, removePin: Boolean = false, onSaved: (User) -> Unit) {
         val updatedPin = when {
             removePin -> null
             _pinInput.value.isNotBlank() -> de.joelneumann.lojinha.security.PasswordHasher.hash(_pinInput.value.trim())
             else -> user.pin
         }
+        val effectiveRequirePin = if (updatedPin == null) true else _selectedRequirePinOnKiosk.value
+        val hasBarcode = !user.userBarcode.isNullOrBlank() || !user.userBarcodeNumber.isNullOrBlank()
+        val effectiveBarcodeBypassPin = if (updatedPin == null || !effectiveRequirePin || !hasBarcode) {
+            false
+        } else {
+            _selectedBarcodeBypassPin.value
+        }
         val updated = user.copy(
             pin = updatedPin,
-            requirePinOnKiosk = if (updatedPin == null) true else _selectedRequirePinOnKiosk.value,
+            requirePinOnKiosk = effectiveRequirePin,
+            barcodeBypassPin = effectiveBarcodeBypassPin,
             language = _selectedLanguage.value,
             secondaryCurrency = _selectedSecondaryCurrency.value,
             avatar = _selectedAvatar.value

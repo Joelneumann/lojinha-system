@@ -74,6 +74,8 @@ fun UserSettingsModalDialog(
     onUserInteracted: (force: Boolean) -> Unit = {},
     selectedRequirePinOnKiosk: Boolean = user.requirePinOnKiosk,
     onRequirePinOnKioskChange: (Boolean) -> Unit = {},
+    selectedBarcodeBypassPin: Boolean = user.barcodeBypassPin,
+    onBarcodeBypassPinChange: (Boolean) -> Unit = {},
     isNetworkPortal: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -105,13 +107,15 @@ fun UserSettingsModalDialog(
             (selectedLanguage != user.language) ||
             (selectedSecondaryCurrency != user.secondaryCurrency) ||
             (selectedAvatar != user.avatar) ||
-            (selectedRequirePinOnKiosk != user.requirePinOnKiosk)
+            (selectedRequirePinOnKiosk != user.requirePinOnKiosk) ||
+            (selectedBarcodeBypassPin != user.barcodeBypassPin)
 
     val hasChanges = isPinActionChanged ||
             (selectedLanguage != user.language) ||
             (selectedSecondaryCurrency != user.secondaryCurrency) ||
             (selectedAvatar != user.avatar) ||
-            (selectedRequirePinOnKiosk != user.requirePinOnKiosk)
+            (selectedRequirePinOnKiosk != user.requirePinOnKiosk) ||
+            (selectedBarcodeBypassPin != user.barcodeBypassPin)
 
     val handleDismissRequest = {
         onUserInteracted(true)
@@ -516,6 +520,43 @@ fun UserSettingsModalDialog(
                                     fontSize = 11.5.sp,
                                     color = TextSecondaryMuted
                                 )
+                            }
+                        }
+
+                        if (!shouldRemovePin && selectedRequirePinOnKiosk && (!user.userBarcode.isNullOrBlank() || !user.userBarcodeNumber.isNullOrBlank())) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onUserInteracted(true)
+                                        onBarcodeBypassPinChange(!selectedBarcodeBypassPin)
+                                    }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Checkbox(
+                                    checked = selectedBarcodeBypassPin,
+                                    onCheckedChange = {
+                                        onUserInteracted(true)
+                                        onBarcodeBypassPinChange(it)
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column {
+                                    Text(
+                                        text = strings.barcodeBypassPinLabel,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PrimaryNavy
+                                    )
+                                    Text(
+                                        text = strings.barcodeBypassPinDesc,
+                                        fontSize = 11.5.sp,
+                                        color = TextSecondaryMuted
+                                    )
+                                }
                             }
                         }
                     }

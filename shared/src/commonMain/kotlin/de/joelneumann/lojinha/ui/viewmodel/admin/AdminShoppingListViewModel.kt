@@ -264,9 +264,7 @@ class AdminShoppingListViewModel(
         id: String,
         newName: String,
         newQuantity: String,
-        confirm: Boolean = false,
-        newEstimatedPriceCents: Long? = null,
-        updateEstimatedPrice: Boolean = false
+        confirm: Boolean = false
     ) {
         val current = _items.value.find { it.id == id } ?: return
         val unitType = current.productId?.let { _productsById.value[it]?.unitType }
@@ -276,8 +274,7 @@ class AdminShoppingListViewModel(
 
         val qtyTextActuallyChanged = normalizedNewQty != normalizedCurrentQty
         val nameChanged = cleanName != current.name
-        val priceChanged = updateEstimatedPrice && newEstimatedPriceCents != current.estimatedPriceCents
-        val contentChanged = nameChanged || qtyTextActuallyChanged || priceChanged
+        val contentChanged = nameChanged || qtyTextActuallyChanged
         val shouldConfirm = confirm || contentChanged
         if (!contentChanged && (!shouldConfirm || current.isConfirmedForCurrentExport)) {
             return
@@ -287,7 +284,6 @@ class AdminShoppingListViewModel(
         val updated = current.copy(
             name = cleanName,
             quantity = finalQty,
-            estimatedPriceCents = if (updateEstimatedPrice) newEstimatedPriceCents else current.estimatedPriceCents,
             isConfirmedForCurrentExport = current.isConfirmedForCurrentExport || shouldConfirm
         )
         val previousItems = _items.value

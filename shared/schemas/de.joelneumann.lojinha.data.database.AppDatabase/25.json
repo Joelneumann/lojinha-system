@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 25,
-    "identityHash": "ed59f61a350d530e92ced9ccd9327480",
+    "identityHash": "bfebf532ef31b9d37d5330021b3050a5",
     "entities": [
       {
         "tableName": "users",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `balance` INTEGER NOT NULL, `language` TEXT NOT NULL, `secondaryCurrency` TEXT NOT NULL, `pin` TEXT, `userBarcode` TEXT, `userBarcodeNumber` TEXT, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL DEFAULT 0, `avatarType` TEXT NOT NULL DEFAULT 'INITIALS', `avatarEmoji` TEXT NOT NULL DEFAULT '😀', `avatarColor` TEXT NOT NULL DEFAULT '#1E293B', `requirePinOnKiosk` INTEGER NOT NULL DEFAULT 1, `nickname` TEXT DEFAULT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `balance` INTEGER NOT NULL, `language` TEXT NOT NULL, `secondaryCurrency` TEXT NOT NULL, `pin` TEXT, `userBarcode` TEXT, `userBarcodeNumber` TEXT, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL DEFAULT 0, `avatarType` TEXT NOT NULL DEFAULT 'INITIALS', `avatarEmoji` TEXT NOT NULL DEFAULT '😀', `avatarColor` TEXT NOT NULL DEFAULT '#1E293B', `requirePinOnKiosk` INTEGER NOT NULL DEFAULT 1, `barcodeBypassPin` INTEGER NOT NULL DEFAULT 0, `separateBuyerPdfPacking` INTEGER NOT NULL DEFAULT 0, `nickname` TEXT DEFAULT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -93,6 +93,20 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "1"
+          },
+          {
+            "fieldPath": "barcodeBypassPin",
+            "columnName": "barcodeBypassPin",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "separateBuyerPdfPacking",
+            "columnName": "separateBuyerPdfPacking",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           },
           {
             "fieldPath": "nickname",
@@ -319,7 +333,7 @@
       },
       {
         "tableName": "settings",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `adminPasswordHash` TEXT NOT NULL, `globalMarkupPercent` REAL NOT NULL, `usdExchangeRate` REAL NOT NULL, `eurExchangeRate` REAL NOT NULL, `inactivityTimeoutMinutes` INTEGER NOT NULL, `backupLocationPath` TEXT NOT NULL, `autoBackupEnabled` INTEGER NOT NULL, `autoBackupFormat` TEXT NOT NULL, `autoBackupScheduleType` TEXT NOT NULL, `autoBackupTime` TEXT NOT NULL, `autoBackupIntervalHours` INTEGER NOT NULL, `lastBackupTimestamp` INTEGER, `oneDriveClientId` TEXT NOT NULL, `oneDriveRefreshToken` TEXT, `oneDriveAccountEmail` TEXT, `oneDriveAccountName` TEXT, `oneDriveDefaultFolder` TEXT NOT NULL, `oneDriveTenant` TEXT NOT NULL, `supportEmail` TEXT, `autoUpdateExchangeRates` INTEGER NOT NULL, `lastExchangeRateUpdateTimestamp` INTEGER, `yellowBalanceWarningThresholdCents` INTEGER NOT NULL, `redBalanceWarningThresholdCents` INTEGER NOT NULL, `veggieAutoOpenEnabled` INTEGER NOT NULL DEFAULT 0, `veggieAutoOpenDayOfWeek` INTEGER NOT NULL DEFAULT 1, `veggieAutoOpenTime` TEXT NOT NULL DEFAULT '08:00', `defaultVeggieBuyerFeeCents` INTEGER NOT NULL DEFAULT 0, `defaultVeggieTransportFeeCents` INTEGER NOT NULL DEFAULT 0, `buyerPasswordHash` TEXT NOT NULL DEFAULT '', `buyerLoginName` TEXT NOT NULL DEFAULT 'Buyer', `diningHallPasswordHash` TEXT NOT NULL DEFAULT '', `diningHallLoginName` TEXT NOT NULL DEFAULT 'DiningHall', PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `adminPasswordHash` TEXT NOT NULL, `globalMarkupPercent` REAL NOT NULL, `usdExchangeRate` REAL NOT NULL, `eurExchangeRate` REAL NOT NULL, `inactivityTimeoutMinutes` INTEGER NOT NULL, `backupLocationPath` TEXT NOT NULL, `autoBackupEnabled` INTEGER NOT NULL, `autoBackupFormat` TEXT NOT NULL, `autoBackupScheduleType` TEXT NOT NULL, `autoBackupTime` TEXT NOT NULL, `autoBackupIntervalHours` INTEGER NOT NULL, `lastBackupTimestamp` INTEGER, `oneDriveClientId` TEXT NOT NULL, `oneDriveRefreshToken` TEXT, `oneDriveAccountEmail` TEXT, `oneDriveAccountName` TEXT, `oneDriveDefaultFolder` TEXT NOT NULL, `oneDriveTenant` TEXT NOT NULL, `supportEmail` TEXT, `autoUpdateExchangeRates` INTEGER NOT NULL, `lastExchangeRateUpdateTimestamp` INTEGER, `yellowBalanceWarningThresholdCents` INTEGER NOT NULL, `redBalanceWarningThresholdCents` INTEGER NOT NULL, `veggieAutoOpenEnabled` INTEGER NOT NULL DEFAULT 0, `veggieAutoOpenDayOfWeek` INTEGER NOT NULL DEFAULT 1, `veggieAutoOpenTime` TEXT NOT NULL DEFAULT '08:00', `defaultVeggieBuyerFeeCents` INTEGER NOT NULL DEFAULT 0, `defaultVeggieTransportFeeCents` INTEGER NOT NULL DEFAULT 0, `buyerPasswordHash` TEXT NOT NULL DEFAULT '', `buyerLoginName` TEXT NOT NULL DEFAULT 'Buyer', PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -507,20 +521,6 @@
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "'Buyer'"
-          },
-          {
-            "fieldPath": "diningHallPasswordHash",
-            "columnName": "diningHallPasswordHash",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "diningHallLoginName",
-            "columnName": "diningHallLoginName",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "'DiningHall'"
           }
         ],
         "primaryKey": {
@@ -848,7 +848,7 @@
       },
       {
         "tableName": "shopping_list_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `productId` TEXT, `name` TEXT NOT NULL, `quantity` TEXT NOT NULL, `source` TEXT NOT NULL DEFAULT 'LOJINHA', `category` TEXT DEFAULT NULL, `estimatedPriceCents` INTEGER DEFAULT NULL, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastExportedName` TEXT, `lastExportedQuantity` TEXT, `isConfirmedForCurrentExport` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `productId` TEXT, `name` TEXT NOT NULL, `quantity` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastExportedName` TEXT, `lastExportedQuantity` TEXT, `isConfirmedForCurrentExport` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -872,25 +872,6 @@
             "columnName": "quantity",
             "affinity": "TEXT",
             "notNull": true
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "'LOJINHA'"
-          },
-          {
-            "fieldPath": "category",
-            "columnName": "category",
-            "affinity": "TEXT",
-            "defaultValue": "NULL"
-          },
-          {
-            "fieldPath": "estimatedPriceCents",
-            "columnName": "estimatedPriceCents",
-            "affinity": "INTEGER",
-            "defaultValue": "NULL"
           },
           {
             "fieldPath": "sortOrder",
@@ -936,121 +917,6 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_shopping_list_items_sortOrder` ON `${TABLE_NAME}` (`sortOrder`)"
-          }
-        ]
-      },
-      {
-        "tableName": "dining_hall_master_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `productId` TEXT, `name` TEXT NOT NULL, `defaultQuantity` TEXT NOT NULL, `category` TEXT, `estimatedPriceCents` INTEGER, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "productId",
-            "columnName": "productId",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "defaultQuantity",
-            "columnName": "defaultQuantity",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "category",
-            "columnName": "category",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "estimatedPriceCents",
-            "columnName": "estimatedPriceCents",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "sortOrder",
-            "columnName": "sortOrder",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "createdAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_dining_hall_master_items_sortOrder",
-            "unique": false,
-            "columnNames": [
-              "sortOrder"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_dining_hall_master_items_sortOrder` ON `${TABLE_NAME}` (`sortOrder`)"
-          }
-        ]
-      },
-      {
-        "tableName": "dining_hall_categories",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sortOrder",
-            "columnName": "sortOrder",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "createdAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_dining_hall_categories_sortOrder",
-            "unique": false,
-            "columnNames": [
-              "sortOrder"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_dining_hall_categories_sortOrder` ON `${TABLE_NAME}` (`sortOrder`)"
           }
         ]
       },
@@ -1109,7 +975,7 @@
       },
       {
         "tableName": "veggie_products",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT, `estimatedPriceCents` INTEGER, `unitTypeId` TEXT NOT NULL, `deliveryUnitTypeId` TEXT, `imageFileName` TEXT, `excludeFromBuyerPdf` INTEGER NOT NULL DEFAULT 0, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT, `estimatedPriceCents` INTEGER, `unitTypeId` TEXT NOT NULL, `deliveryUnitTypeId` TEXT, `imageFileName` TEXT, `excludeFromBuyerPdf` INTEGER NOT NULL DEFAULT 0, `separateBuyerPdfPacking` INTEGER NOT NULL DEFAULT 0, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1152,6 +1018,13 @@
           {
             "fieldPath": "excludeFromBuyerPdf",
             "columnName": "excludeFromBuyerPdf",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "separateBuyerPdfPacking",
+            "columnName": "separateBuyerPdfPacking",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -1551,7 +1424,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ed59f61a350d530e92ced9ccd9327480')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bfebf532ef31b9d37d5330021b3050a5')"
     ]
   }
 }

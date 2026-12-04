@@ -52,7 +52,7 @@ data class SystemSettings(
     }
 
     companion object {
-        const val DEFAULT_BUYER_LOGIN_NAME = "Buyer"
+        const val DEFAULT_BUYER_LOGIN_NAME = "Supplier"
         const val MAX_BUYER_LOGIN_NAME_LENGTH = 50
         const val DEFAULT_DINING_HALL_LOGIN_NAME = "DiningHall"
         const val MAX_DINING_HALL_LOGIN_NAME_LENGTH = 50

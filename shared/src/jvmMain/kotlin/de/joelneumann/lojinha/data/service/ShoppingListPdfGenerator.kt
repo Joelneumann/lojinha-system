@@ -150,7 +150,7 @@ object ShoppingListPdfGenerator {
             language = language
         )
 
-        val table = PdfPTable(floatArrayOf(56f, 18f, 18f, 8f)).apply {
+        val table = PdfPTable(floatArrayOf(8f, 56f, 18f, 18f)).apply {
             widthPercentage = 100f
             headerRows = 1
         }
@@ -171,10 +171,10 @@ object ShoppingListPdfGenerator {
             table.addCell(cell)
         }
 
+        addTh(labels.colCheck, Element.ALIGN_CENTER)
         addTh(labels.colName, Element.ALIGN_LEFT)
         addTh(labels.colStock, Element.ALIGN_CENTER)
         addTh(labels.colQuantity, Element.ALIGN_CENTER)
-        addTh(labels.colCheck, Element.ALIGN_CENTER)
 
         if (sortedItems.isEmpty()) {
             val emptyCell = PdfPCell(Phrase(labels.emptyMessage, FONT_MUTED)).apply {
@@ -192,7 +192,19 @@ object ShoppingListPdfGenerator {
                 val rowBg = if (idx % 2 == 0) Color.WHITE else COLOR_BG_ZEBRA
                 val linkedProduct = item.productId?.let { productsById[it] }
 
-                // Col 1: Product / Item Name + Source / Category tag
+                // Col 1: Crisp vector checkbox square
+                val checkCell = PdfPCell(Phrase("")).apply {
+                    backgroundColor = rowBg
+                    border = Rectangle.BOX
+                    borderColor = COLOR_BORDER
+                    borderWidth = 0.75f
+                    minimumHeight = 18f
+                    setPadding(3f)
+                    cellEvent = checkboxEvent
+                }
+                table.addCell(checkCell)
+
+                // Col 2: Product / Item Name + Source / Category tag
                 val sourceLabel = if (item.source == ShoppingListSource.DINING_HALL) labels.sourceDiningHall else labels.sourceLojinha
                 val metaParts = buildList {
                     add(sourceLabel)
@@ -217,7 +229,7 @@ object ShoppingListPdfGenerator {
                 }
                 table.addCell(nameCell)
 
-                // Col 2: Current Stock
+                // Col 3: Current Stock
                 val currentStockStr = if (linkedProduct != null) {
                     Formatting.formatQuantity(linkedProduct.stockQuantity, linkedProduct.unitType, strings, language)
                 } else {
@@ -238,7 +250,7 @@ object ShoppingListPdfGenerator {
                 }
                 table.addCell(stockCell)
 
-                // Col 3: Quantity (with localized unit label appended for catalog products)
+                // Col 4: Quantity (with localized unit label appended for catalog products)
                 val unitType = linkedProduct?.unitType
                 val numericPart = AdminShoppingListViewModel.extractEditableNumericPart(item.quantity, unitType)
                 val displayQuantity = when (unitType) {
@@ -263,18 +275,6 @@ object ShoppingListPdfGenerator {
                     verticalAlignment = Element.ALIGN_MIDDLE
                 }
                 table.addCell(qtyCell)
-
-                // Col 4: Crisp vector checkbox square
-                val checkCell = PdfPCell(Phrase("")).apply {
-                    backgroundColor = rowBg
-                    border = Rectangle.BOX
-                    borderColor = COLOR_BORDER
-                    borderWidth = 0.75f
-                    minimumHeight = 18f
-                    setPadding(3f)
-                    cellEvent = checkboxEvent
-                }
-                table.addCell(checkCell)
             }
         }
 

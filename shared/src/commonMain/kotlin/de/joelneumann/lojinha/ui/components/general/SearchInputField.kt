@@ -33,6 +33,7 @@ import de.joelneumann.lojinha.ui.theme.AccentNavy
 import de.joelneumann.lojinha.ui.theme.DividerBorder
 import de.joelneumann.lojinha.ui.theme.SurfaceWhite
 import de.joelneumann.lojinha.ui.theme.TextSecondaryMuted
+import de.joelneumann.lojinha.ui.utils.BarcodeScanDetector
 import de.joelneumann.lojinha.ui.utils.currentTimeMillis
 
 @Composable
@@ -42,6 +43,7 @@ fun SearchInputField(
     placeholder: String,
     onSearchSubmitted: () -> Unit = {},
     onSearchSubmittedWithQuery: ((String) -> Unit)? = null,
+    onScanAwareSearchSubmitted: ((isBarcodeScan: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocusChanged: ((FocusState) -> Unit)? = null,
@@ -56,8 +58,12 @@ fun SearchInputField(
             )
         )
     }
+    val scanDetector = remember { BarcodeScanDetector() }
 
     LaunchedEffect(query) {
+        if (query.isEmpty()) {
+            scanDetector.reset()
+        }
         if (query != textFieldValue.text) {
             textFieldValue = textFieldValue.copy(
                 text = query,
@@ -73,7 +79,10 @@ fun SearchInputField(
         if (now - lastSubmitTime >= 150L) {
             lastSubmitTime = now
             val currentText = textFieldValue.text
-            if (onSearchSubmittedWithQuery != null) {
+            val isBarcodeScan = scanDetector.consumeScanOnSubmit(currentText)
+            if (onScanAwareSearchSubmitted != null) {
+                onScanAwareSearchSubmitted(isBarcodeScan)
+            } else if (onSearchSubmittedWithQuery != null) {
                 onSearchSubmittedWithQuery(currentText)
             } else {
                 onSearchSubmitted()
@@ -96,6 +105,7 @@ fun SearchInputField(
     OutlinedTextField(
         value = textFieldValue,
         onValueChange = { newValue ->
+            scanDetector.recordTextChange(textFieldValue.text, newValue.text)
             textFieldValue = newValue
             onQueryChange(newValue.text)
         },
@@ -109,6 +119,7 @@ fun SearchInputField(
         trailingIcon = if (textFieldValue.text.isNotBlank()) {
             {
                 IconButton(onClick = {
+                    scanDetector.reset()
                     textFieldValue = TextFieldValue("")
                     onQueryChange("")
                 }) {
@@ -131,9 +142,29 @@ fun SearchInputField(
         textStyle = LocalTextStyle.current.copy(fontSize = 15.sp),
         modifier = baseModifier
             .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type == KeyEventType.KeyDown) {
+                    val key = keyEvent.key
+                    val isPureModifier = key == Key.ShiftLeft || key == Key.ShiftRight ||
+                        key == Key.CtrlLeft || key == Key.CtrlRight ||
+                        key == Key.MetaLeft || key == Key.MetaRight ||
+                        key == Key.AltLeft || key == Key.AltRight ||
+                        key == Key.CapsLock
+                    val isNonScanNavOrEdit = key == Key.Backspace || key == Key.Delete ||
+                        key == Key.DirectionLeft || key == Key.DirectionRight ||
+                        key == Key.DirectionUp || key == Key.DirectionDown ||
+                        key == Key.MoveHome || key == Key.MoveEnd ||
+                        key == Key.Tab
+                    if (isNonScanNavOrEdit) {
+                        scanDetector.recordNonScanKeyDown()
+                    } else if (!isPureModifier && key != Key.Enter && key != Key.NumPadEnter && key != Key.Escape) {
+                        val hasShortcutModifier = keyEvent.isCtrlPressed || keyEvent.isMetaPressed || keyEvent.isAltPressed
+                        scanDetector.recordPrintableKeyDown(hasShortcutModifier)
+                    }
+                }
                 if (onKeyDown != null && onKeyDown(keyEvent)) {
                     true
                 } else if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                    scanDetector.reset()
                     if (textFieldValue.text.isNotBlank()) {
                         textFieldValue = TextFieldValue("")
                         onQueryChange("")

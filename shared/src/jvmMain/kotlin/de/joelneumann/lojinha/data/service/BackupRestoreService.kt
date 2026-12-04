@@ -200,7 +200,7 @@ class BackupRestoreService(
         // 2. Export Users
         val users = db.userDao().getAllUsers().map { it.toDomain() }
         val usersCsv = File(exportFolder, "users.csv")
-        val userLines = mutableListOf("id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk")
+        val userLines = mutableListOf("id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin;separateBuyerPdfPacking")
         users.forEach { u ->
             val line = listOf(
                 escapeCsv(u.id),
@@ -217,7 +217,9 @@ class BackupRestoreService(
                 escapeCsv(u.avatar.type.name),
                 escapeCsv(u.avatar.emoji),
                 escapeCsv(u.avatar.colorHex),
-                u.requirePinOnKiosk.toString()
+                u.requirePinOnKiosk.toString(),
+                u.barcodeBypassPin.toString(),
+                u.separateBuyerPdfPacking.toString()
             ).joinToString(CSV_DELIMITER)
             userLines.add(line)
         }
@@ -328,7 +330,7 @@ class BackupRestoreService(
         val veggieProducts = db.veggieOrderDao().getAllVeggieProducts(includeDeleted = true)
         val veggieProductsCsv = File(exportFolder, "veggie_products.csv")
         val veggieProductLines = mutableListOf(
-            "id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;isActive;isDeleted;deliveryUnitTypeId"
+            "id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;separateBuyerPdfPacking;isActive;isDeleted;deliveryUnitTypeId"
         )
         veggieProducts.forEach { vp ->
             val unit = veggieUnitsById[vp.unitTypeId]
@@ -342,6 +344,7 @@ class BackupRestoreService(
                 (unit?.allowDecimals ?: false).toString(),
                 escapeCsv(vp.imageFileName ?: ""),
                 vp.excludeFromBuyerPdf.toString(),
+                vp.separateBuyerPdfPacking.toString(),
                 vp.isActive.toString(),
                 vp.isDeleted.toString(),
                 escapeCsv(vp.deliveryUnitTypeId ?: "")
@@ -516,6 +519,8 @@ class BackupRestoreService(
                 val hasAvatarEmoji = userColumns.contains("avataremoji")
                 val hasAvatarColor = userColumns.contains("avatarcolor")
                 val hasRequirePinOnKiosk = userColumns.contains("requirepinonkiosk")
+                val hasBarcodeBypassPin = userColumns.contains("barcodebypasspin")
+                val hasSeparateBuyerPdfPacking = userColumns.contains("separatebuyerpdfpacking")
                 val hasNickname = userColumns.contains("nickname")
 
                 val userQuery = buildString {
@@ -526,6 +531,8 @@ class BackupRestoreService(
                     if (hasAvatarColor) append(", avatarColor") else append(", '#1E293B'")
                     if (hasRequirePinOnKiosk) append(", requirePinOnKiosk") else append(", 1")
                     if (hasNickname) append(", nickname") else append(", NULL")
+                    if (hasBarcodeBypassPin) append(", barcodeBypassPin") else append(", 0")
+                    if (hasSeparateBuyerPdfPacking) append(", separateBuyerPdfPacking") else append(", 0")
                     append(" FROM users")
                 }
 
@@ -550,7 +557,9 @@ class BackupRestoreService(
                             avatarEmoji = if (stmt.isNull(11)) "😀" else stmt.getText(11),
                             avatarColor = if (stmt.isNull(12)) "#1E293B" else stmt.getText(12),
                             requirePinOnKiosk = if (stmt.isNull(13)) true else stmt.getLong(13) != 0L,
-                            nickname = if (stmt.isNull(14)) null else stmt.getText(14).trim().ifBlank { null }
+                            nickname = if (stmt.isNull(14)) null else stmt.getText(14).trim().ifBlank { null },
+                            barcodeBypassPin = if (stmt.isNull(15)) false else stmt.getLong(15) != 0L,
+                            separateBuyerPdfPacking = if (stmt.isNull(16)) false else stmt.getLong(16) != 0L
                         )
                         backupUsers.add(u)
                     }
@@ -894,11 +903,14 @@ class BackupRestoreService(
                 val vpCols = getTableColumns(connection, "veggie_products")
                 val hasDeliveryUnit = vpCols.contains("deliveryunittypeid")
                 val hasExcludeFromBuyerPdf = vpCols.contains("excludefrombuyerpdf")
+                val hasSeparateBuyerPdfPacking = vpCols.contains("separatebuyerpdfpacking")
                 val stmt = connection.prepare(
                     "SELECT id, name, description, estimatedPriceCents, unitTypeId, " +
                         (if (hasDeliveryUnit) "deliveryUnitTypeId" else "NULL") +
                         ", imageFileName, " +
                         (if (hasExcludeFromBuyerPdf) "excludeFromBuyerPdf" else "0") +
+                        ", " +
+                        (if (hasSeparateBuyerPdfPacking) "separateBuyerPdfPacking" else "0") +
                         ", isActive, isDeleted, updatedAt FROM veggie_products"
                 )
                 try {
@@ -913,9 +925,10 @@ class BackupRestoreService(
                                 deliveryUnitTypeId = if (stmt.isNull(5)) null else stmt.getText(5),
                                 imageFileName = if (stmt.isNull(6)) null else stmt.getText(6),
                                 excludeFromBuyerPdf = stmt.getLong(7) != 0L,
-                                isActive = stmt.getLong(8) != 0L,
-                                isDeleted = stmt.getLong(9) != 0L,
-                                updatedAt = stmt.getLong(10)
+                                separateBuyerPdfPacking = stmt.getLong(8) != 0L,
+                                isActive = stmt.getLong(9) != 0L,
+                                isDeleted = stmt.getLong(10) != 0L,
+                                updatedAt = stmt.getLong(11)
                             )
                         )
                     }
@@ -1601,6 +1614,8 @@ class BackupRestoreService(
         val avatarEmojiIdx = findHeaderIndex("avatarEmoji", "avatar_emoji", "emoji")
         val avatarColorIdx = findHeaderIndex("avatarColor", "avatar_color", "color")
         val requirePinOnKioskIdx = findHeaderIndex("requirePinOnKiosk", "require_pin_on_kiosk")
+        val barcodeBypassPinIdx = findHeaderIndex("barcodeBypassPin", "barcode_bypass_pin")
+        val separateBuyerPdfPackingIdx = findHeaderIndex("separateBuyerPdfPacking", "separate_buyer_pdf_packing")
 
         if (nameIdx == -1) {
             return@withContext CsvImportResult(0, 0, 0, 0, errors = listOf(strings.csvMissingNameHeaderError))
@@ -1750,6 +1765,28 @@ class BackupRestoreService(
                 existing?.requirePinOnKiosk ?: true
             }
 
+            val barcodeBypassPinStr = if (barcodeBypassPinIdx != -1 && barcodeBypassPinIdx < cols.size && cols[barcodeBypassPinIdx].trim().isNotEmpty()) {
+                cols[barcodeBypassPinIdx].trim()
+            } else {
+                ""
+            }
+            val barcodeBypassPin = if (barcodeBypassPinStr.isNotEmpty()) {
+                parseBooleanFlexible(barcodeBypassPinStr) ?: existing?.barcodeBypassPin ?: false
+            } else {
+                existing?.barcodeBypassPin ?: false
+            }
+
+            val separateBuyerPdfPackingStr = if (separateBuyerPdfPackingIdx != -1 && separateBuyerPdfPackingIdx < cols.size && cols[separateBuyerPdfPackingIdx].trim().isNotEmpty()) {
+                cols[separateBuyerPdfPackingIdx].trim()
+            } else {
+                ""
+            }
+            val separateBuyerPdfPacking = if (separateBuyerPdfPackingStr.isNotEmpty()) {
+                parseBooleanFlexible(separateBuyerPdfPackingStr) ?: existing?.separateBuyerPdfPacking ?: false
+            } else {
+                existing?.separateBuyerPdfPacking ?: false
+            }
+
             val rawUserBarcode = if (userBarcodeIdx != -1 && userBarcodeIdx < cols.size) cols[userBarcodeIdx].trim() else ""
             val rawUserBarcodeNumber = if (userBarcodeNumberIdx != -1 && userBarcodeNumberIdx < cols.size) cols[userBarcodeNumberIdx].trim() else ""
 
@@ -1864,7 +1901,9 @@ class BackupRestoreService(
                 avatarType = avatarTypeStr,
                 avatarEmoji = avatarEmojiStr,
                 avatarColor = avatarColorStr,
-                requirePinOnKiosk = requirePinOnKiosk
+                requirePinOnKiosk = requirePinOnKiosk,
+                barcodeBypassPin = barcodeBypassPin,
+                separateBuyerPdfPacking = separateBuyerPdfPacking
             )
 
             usersToInsert.add(userEntity)
@@ -1920,6 +1959,7 @@ class BackupRestoreService(
         val allowDecimalsIdx = findHeaderIndex("allowDecimals", "allow_decimals", "decimals")
         val imageIdx = findHeaderIndex("imageFileName", "image", "image_file_name")
         val excludeBuyerPdfIdx = findHeaderIndex("excludeFromBuyerPdf", "exclude_from_buyer_pdf")
+        val separateBuyerPdfPackingIdx = findHeaderIndex("separateBuyerPdfPacking", "separate_buyer_pdf_packing")
         val activeIdx = findHeaderIndex("isActive", "active", "is_active")
         val deletedIdx = findHeaderIndex("isDeleted", "deleted", "is_deleted")
 
@@ -2115,6 +2155,12 @@ class BackupRestoreService(
                 existing?.excludeFromBuyerPdf ?: false
             }
 
+            val separateBuyerPdfPacking = if (separateBuyerPdfPackingIdx != -1 && separateBuyerPdfPackingIdx < cols.size && col(separateBuyerPdfPackingIdx).isNotEmpty()) {
+                parseBooleanFlexible(col(separateBuyerPdfPackingIdx)) ?: existing?.separateBuyerPdfPacking ?: false
+            } else {
+                existing?.separateBuyerPdfPacking ?: false
+            }
+
             val entity = VeggieProductEntity(
                 id = productId,
                 name = name,
@@ -2124,6 +2170,7 @@ class BackupRestoreService(
                 deliveryUnitTypeId = deliveryUnitTypeId,
                 imageFileName = imageFileName,
                 excludeFromBuyerPdf = excludeFromBuyerPdf,
+                separateBuyerPdfPacking = separateBuyerPdfPacking,
                 isActive = isActive,
                 isDeleted = isDeleted,
                 updatedAt = importTimestamp + i

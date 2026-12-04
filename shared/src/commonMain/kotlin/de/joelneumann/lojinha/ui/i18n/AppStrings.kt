@@ -795,6 +795,8 @@ interface AppStrings {
 
     val requirePinOnKioskLabel: String
     val requirePinOnKioskDesc: String
+    val barcodeBypassPinLabel: String
+    val barcodeBypassPinDesc: String
     fun userNameAlreadyExists(existingName: String): String
     fun userNameReservedAdmin(buyerLoginName: String): String
 
@@ -986,6 +988,11 @@ interface AppStrings {
     val veggieExcludeFromBuyerPdfLabel: String
     val veggieExcludeFromBuyerPdfHint: String
     val veggieExcludeFromBuyerPdfBadge: String
+    val veggieSeparateBuyerPdfPackingLabel: String
+    val veggieSeparateBuyerPdfPackingHint: String
+    val veggieSeparateBuyerPdfPackingBadge: String
+    val userSeparateBuyerPdfPackingLabel: String
+    val userSeparateBuyerPdfPackingDesc: String
     val exportCsv: String
     val csvExportSuccessTitle: String
     val csvExportSavedTo: String

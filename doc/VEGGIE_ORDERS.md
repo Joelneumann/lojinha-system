@@ -1,6 +1,6 @@
-# 🥬 Veggie Orders & Customer Network Portal
+# 🥬 Veggie Orders, Customer & Supplier Portals
 
-Lojinha includes an integrated **Veggie Orders** subsystem for managing recurring community produce orders—from catalog setup and customer self-ordering via the **Customer Network Portal** to market settlement, ledger billing, and printable PDFs.
+Lojinha includes an integrated **Veggie Orders** subsystem for managing recurring community produce orders—from catalog setup and customer self-ordering via the **Customer Network Portal** to supplier shopping lists, market settlement, ledger billing, and printable PDFs.
 
 ---
 
@@ -10,7 +10,7 @@ Lojinha includes an integrated **Veggie Orders** subsystem for managing recurrin
 [Admin: Catalog & Units] ──► [Round OPEN] ──► [Customers Order via Portal]
                                  │
                                  ▼ (Close Round)
-                           [Round CLOSED] ──► [Buyer PDF & Market Purchase]
+                           [Round CLOSED] ──► [Supplier PDF & Market Purchase]
                                  │
                                  ▼ (Enter Actuals, Spent & Fees)
                           [Round SETTLED] ──► [Worker PDF + Atomic Ledger Debits]
@@ -18,8 +18,8 @@ Lojinha includes an integrated **Veggie Orders** subsystem for managing recurrin
 
 1. **Catalog Setup (`F6: Veggie Orders`):** Admins configure unit types (`VeggieUnitType`) and produce items (`VeggieProduct`), with optional product images, estimated prices, and delivery units.
 2. **Round Opening (`OPEN`):** A round is opened manually or automatically by `VeggieRoundAutoScheduler`. Active customers place, edit, or cancel orders in the **Customer Network Portal** (or via Admin).
-3. **Round Closing (`CLOSED`):** Orders are locked. The admin exports the **Buyer Shopping List PDF** for the market run.
-4. **Settlement (`SETTLED`):** After shopping, the admin enters actual delivered quantities, market unit prices or total spent per product, buyer operation fee, transport fee, and optional transporter user. Settling atomically debits each participating customer's Lojinha balance and credits the transporter (if assigned).
+3. **Round Closing (`CLOSED`):** Orders are locked. The admin or supplier exports the **Supplier Shopping List PDF** for the market run.
+4. **Settlement (`SETTLED`):** After shopping, the admin enters actual delivered quantities, market unit prices or total spent per product, supplier operation fee, transport fee, and optional transporter user (with missing/zero prices highlighted in the Settlement Matrix and Supplier Portal). Settling atomically debits each participating customer's Lojinha balance and credits the transporter (if assigned).
 
 ---
 
@@ -33,8 +33,10 @@ Defined in [`VeggieModels.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lo
 * **Dual Unit Support (`unitTypeId` vs. `deliveryUnitTypeId`):**
   * Each `VeggieProduct` has a primary ordering `unitTypeId` (e.g., `unit-piece` or `unit-kg`) and an optional `deliveryUnitTypeId` (e.g., ordered by bunch, settled/delivered by kg).
   * `VeggieOrderEntry` snapshots both ordering and delivery unit metadata at order time.
-* **Buyer PDF Exclusion (`excludeFromBuyerPdf`):**
-  * Products with `excludeFromBuyerPdf = true` remain available for ordering and settlement but are omitted from the exported **Buyer Shopping List PDF** (useful for internal/non-market items).
+* **Supplier PDF Exclusion (`excludeFromBuyerPdf`):**
+  * Products with `excludeFromBuyerPdf = true` remain available for ordering and settlement but are omitted from the exported **Supplier Shopping List PDF** (useful for internal/non-market items).
+* **Separate Supplier PDF Packing (`separateBuyerPdfPacking`):**
+  * Users and `VeggieProduct` items marked with `separateBuyerPdfPacking = true` are rendered in dedicated separate packing sections in the **Supplier Shopping List PDF** (and deducted from the general aggregated quantities so items are not double-counted).
 * **Product Images:**
   * Uploaded via Desktop or Web Admin (`POST /api/admin/veggie/products/{id}/image`) and stored under `~/.lojinha/veggie_images/`.
   * Served to clients via `GET /api/veggie/images/{id}`.
@@ -47,7 +49,7 @@ Defined in [`VeggieModels.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lo
 | Status | Description |
 |---|---|
 | `OPEN` | Customers can place, update, or cancel orders in the Customer Network Portal. |
-| `CLOSED` | Ordering is closed for customers. Admin can adjust entries, export Buyer PDF, save draft settlements, or reopen to `OPEN`. |
+| `CLOSED` | Ordering is closed for customers. Admin can adjust entries, export Supplier PDF, save draft settlements, or reopen to `OPEN`. |
 | `SETTLED` | Finalized. Customer balances and transporter credit are committed to the `transactions` ledger. Can be re-settled to issue differential corrections. |
 
 ### Automatic Weekly Opening
@@ -85,8 +87,9 @@ Implemented in [`VeggieSettlementCalculator.kt`](../shared/src/commonMain/kotlin
 
 Generated on the JVM via [`VeggieOrderPdfGenerator.kt`](../shared/src/jvmMain/kotlin/de/joelneumann/lojinha/data/service/VeggieOrderPdfGenerator.kt) and exposed on both Desktop and Web Admin:
 
-1. **Buyer Shopping List PDF (`GET /api/admin/veggie/rounds/{id}/buyer-pdf`):**
-   * Aggregated market shopping list grouped by product and total ordered quantity, excluding products where `excludeFromBuyerPdf = true`.
+1. **Supplier Shopping List PDF (`GET /api/admin/veggie/rounds/{id}/buyer-pdf`):**
+   * Aggregated market shopping list grouped by product and total ordered quantity, excluding products where `excludeFromBuyerPdf = true` and separating users/products marked with `separateBuyerPdfPacking = true` into dedicated packing sections. Also supports filled market prices/totals when draft or settled amounts are present.
+   * Localized filenames: `Supplier_Shopping_List_W<week>_<year>.pdf` (EN), `Lista_do_Fornecedor_Semana_<week>_<year>.pdf` (BR), `Lieferantenliste_KW<week>_<year>.pdf` (DE).
 2. **Worker Sorting Matrix PDF (`GET /api/admin/veggie/rounds/{id}/worker-pdf`):**
    * Per-product, per-customer distribution matrix used when packing shares. Uses `User.veggieDisplayName` (`nickname` if set, otherwise `name`) for compact column/row headers.
 3. **Customer Order Form PDF (`GET /api/admin/veggie/order-form-pdf`):**
@@ -112,15 +115,15 @@ The embedded Ktor server serves a mobile-first **Customer Network Portal** along
 
 ---
 
-## 🧺 Buyer Portal (Market Run Interface)
+## 🧺 Supplier Portal (Market Run Interface)
 
-For the dedicated market buyer role (configured with `buyerLoginName` — defaulting to `"Buyer"` — and `buyerPasswordHash` in `SystemSettings`), Lojinha provides a scoped **Buyer Portal** accessible from `/login.html`:
+For the dedicated produce supplier role (configured with `buyerLoginName` — defaulting to `"Supplier"` — and `buyerPasswordHash` in `SystemSettings`), Lojinha provides a scoped **Supplier Portal** accessible from `/login.html`:
 
-* **Authentication:** Issues an `HttpOnly` session cookie (`lojinha_buyer_session`) via `POST /api/login` using the configured `buyerLoginName` (case/accent-insensitive; reserved alongside `"Admin"` against all user names and nicknames) and logs out via `POST /api/buyer/logout`. Changing either `buyerLoginName` or `buyerPasswordHash` immediately revokes active Buyer sessions. Buyer sessions cannot access Admin or Customer data (transport fees, transporter user, and customer identities are stripped from buyer payloads).
+* **Authentication:** Issues an `HttpOnly` session cookie (`lojinha_buyer_session`) via `POST /api/login` using the configured `buyerLoginName` (case/accent-insensitive; reserved alongside `"Admin"` against all user names and nicknames) and logs out via `POST /api/buyer/logout`. Changing either `buyerLoginName` or `buyerPasswordHash` immediately revokes active Supplier sessions. Supplier sessions cannot access Admin or Customer data (transport fees, transporter user, and non-packed customer identities are stripped from supplier payloads).
 * **Closed-Round Shopping View (`GET /api/buyer/veggie/state`):**
-  * Shows aggregated item quantities when the current round is `CLOSED` (excluding items with `excludeFromBuyerPdf = true`).
-  * Displays an outdated-PDF banner whenever orders change after the buyer's last PDF download (`ordersUpdatedAt > buyerPortalPdfExportedAt`).
-* **Buyer PDF Export (`GET /api/buyer/veggie/round/buyer-pdf`):**
-  * Downloads the localized Buyer Shopping List PDF and records `buyerPortalPdfExportedAt`.
-* **Draft Market Prices & Buyer Fee (`POST /api/buyer/veggie/round/draft-settlement`):**
-  * Allows the buyer to enter and save `marketUnitPriceCents`, `totalSpentCents`, and `buyerOperationFeeCents` while at the market; saved values sync live via `/api/buyer/events` and `/api/admin/events` (SSE) into the Admin Settlement Matrix.
+  * Shows aggregated item quantities when the current round is `CLOSED` (excluding items with `excludeFromBuyerPdf = true`), highlighting missing or zero product prices.
+  * Displays an outdated-PDF banner whenever orders change after the supplier's last PDF download (`ordersUpdatedAt > buyerPortalPdfExportedAt`).
+* **Supplier PDF Export (`GET /api/buyer/veggie/round/buyer-pdf`):**
+  * Downloads the localized Supplier Shopping List PDF and records `buyerPortalPdfExportedAt`.
+* **Draft Market Prices & Supplier Fee (`POST /api/buyer/veggie/round/draft-settlement`):**
+  * Allows the supplier to enter and save `marketUnitPriceCents`, `totalSpentCents`, and `buyerOperationFeeCents` while at the market; saved values sync live via `/api/buyer/events` and `/api/admin/events` (SSE) into the Admin Settlement Matrix.

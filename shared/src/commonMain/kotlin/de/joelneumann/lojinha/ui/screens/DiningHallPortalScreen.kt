@@ -132,12 +132,10 @@ fun DiningHallPortalScreen(
             if (activeTab == DiningHallPortalTab.SHOPPING_LIST) {
                 val masterItem = matchingMasterItems.getOrNull(idx)
                 if (masterItem != null) {
-                    val linkedProduct = masterItem.productId?.let { productsById[it] }
                     viewModel.requestAddToShoppingList(
                         name = masterItem.name,
-                        product = linkedProduct,
-                        category = masterItem.category,
-                        estimatedPriceCents = null
+                        product = null,
+                        category = masterItem.category
                     )
                 } else {
                     viewModel.requestAddToShoppingList(clean, null, null)
@@ -590,8 +588,7 @@ fun DiningHallPortalScreen(
                                                         id = item.id,
                                                         newName = item.name,
                                                         newQuantity = newQty,
-                                                        newCategory = item.category,
-                                                        newEstimatedPriceCents = null
+                                                        newCategory = item.category
                                                     )
                                                 },
                                                 onRemoveZeroQuantity = { viewModel.deleteShoppingItem(item.id) },
@@ -763,8 +760,7 @@ fun DiningHallPortalScreen(
                                                     viewModel.requestAddToShoppingList(
                                                         name = item.name,
                                                         product = null,
-                                                        category = item.category,
-                                                        estimatedPriceCents = null
+                                                        category = item.category
                                                     )
                                                 }
                                             )
@@ -798,9 +794,7 @@ fun DiningHallPortalScreen(
         val draftItem = remember(initialName, product, selectedAddCategory) {
             DiningHallMasterItem(
                 id = "",
-                productId = product?.id,
                 name = product?.name ?: initialName,
-                defaultQuantity = "1",
                 category = selectedAddCategory
             )
         }
@@ -812,10 +806,7 @@ fun DiningHallPortalScreen(
             onSave = { newName, newCategory ->
                 viewModel.addMasterItem(
                     name = newName,
-                    rawDefaultQty = "1",
-                    product = product,
-                    category = newCategory,
-                    estimatedPriceCents = null
+                    category = newCategory
                 )
                 pendingAddMasterRequest = null
             },
@@ -834,9 +825,7 @@ fun DiningHallPortalScreen(
                 viewModel.updateMasterItemInPlace(
                     id = item.id,
                     newName = newName,
-                    newDefaultQty = item.defaultQuantity,
-                    newCategory = newCategory,
-                    newEstimatedPriceCents = null
+                    newCategory = newCategory
                 )
                 editingMasterItem = null
             },

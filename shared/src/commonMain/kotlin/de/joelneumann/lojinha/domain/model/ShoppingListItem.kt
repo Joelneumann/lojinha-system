@@ -10,7 +10,6 @@ data class ShoppingListItem(
     val quantity: String,
     val source: ShoppingListSource = ShoppingListSource.LOJINHA,
     val category: String? = null,
-    val estimatedPriceCents: Long? = null,
     val sortOrder: Int = 0,
     val createdAt: Long = 0L,
     val lastExportedName: String? = null,

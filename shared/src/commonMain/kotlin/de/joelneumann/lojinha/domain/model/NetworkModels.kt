@@ -48,7 +48,8 @@ data class CustomerSettingsUpdateRequest(
     val secondaryCurrency: SecondaryCurrency? = null,
     val avatar: UserAvatarConfig? = null,
     val newPin: String? = null,
-    val requirePinOnKiosk: Boolean = true
+    val requirePinOnKiosk: Boolean = true,
+    val barcodeBypassPin: Boolean = false
 )
 
 @Serializable

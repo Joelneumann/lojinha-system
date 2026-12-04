@@ -36,30 +36,22 @@ class RoomDiningHallMasterRepositoryImpl(
         writeMutex.withLock {
             val all = dao.getAllItems()
             val trimmedName = item.name.trim()
-            val trimmedQty = item.defaultQuantity.trim().ifBlank { "1" }
             val cleanCategory = item.category?.trim()?.ifBlank { null }
             val existing = item.id.takeIf { it.isNotBlank() }?.let { id -> all.find { it.id == id } }
-                ?: item.productId?.let { pid -> all.find { it.productId == pid } }
-                ?: all.find { it.productId == null && it.name.equals(trimmedName, ignoreCase = true) }
+                ?: all.find { it.name.equals(trimmedName, ignoreCase = true) }
 
             if (existing != null) {
                 val updated = existing.copy(
-                    productId = existing.productId ?: item.productId,
                     name = trimmedName,
-                    defaultQuantity = trimmedQty,
-                    category = cleanCategory ?: existing.category,
-                    estimatedPriceCents = item.estimatedPriceCents ?: existing.estimatedPriceCents
+                    category = cleanCategory ?: existing.category
                 )
                 dao.updateItem(updated)
             } else {
                 val nextOrder = (all.maxOfOrNull { it.sortOrder } ?: -1) + 1
                 val newEntity = DiningHallMasterItemEntity(
                     id = if (item.id.isBlank()) UUID.randomUUID().toString() else item.id,
-                    productId = item.productId,
                     name = trimmedName,
-                    defaultQuantity = trimmedQty,
                     category = cleanCategory,
-                    estimatedPriceCents = item.estimatedPriceCents,
                     sortOrder = nextOrder,
                     createdAt = if (item.createdAt <= 0L) System.currentTimeMillis() else item.createdAt
                 )
@@ -78,9 +70,7 @@ class RoomDiningHallMasterRepositoryImpl(
             }
             val updated = existing.copy(
                 name = item.name.trim(),
-                defaultQuantity = item.defaultQuantity.trim().ifBlank { "1" },
-                category = item.category?.trim()?.ifBlank { null },
-                estimatedPriceCents = item.estimatedPriceCents
+                category = item.category?.trim()?.ifBlank { null }
             )
             dao.updateItem(updated)
             onDataChanged?.invoke()

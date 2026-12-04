@@ -39,6 +39,7 @@ object VeggieOrderPdfGenerator {
     // Fonts
     private val FONT_BRAND = Font(Font.HELVETICA, 16f, Font.BOLD, COLOR_PRIMARY)
     private val FONT_TITLE = Font(Font.HELVETICA, 14f, Font.BOLD, COLOR_PRIMARY)
+    private val FONT_SECTION_TITLE = Font(Font.HELVETICA, 11.5f, Font.BOLD, COLOR_PRIMARY)
     private val FONT_SUBTITLE = Font(Font.HELVETICA, 10f, Font.NORMAL, COLOR_TEXT_MUTED)
     private val FONT_TH_BUYER = Font(Font.HELVETICA, 9f, Font.BOLD, COLOR_PRIMARY)
     private val FONT_TH_LIGHT = Font(Font.HELVETICA, 7.5f, Font.BOLD, COLOR_PRIMARY)
@@ -72,12 +73,14 @@ object VeggieOrderPdfGenerator {
         val grandTotalLabel: String,
         val emptyRoundMessage: String,
         val matrixLegend: String,
-        val pagePrefix: String
+        val pagePrefix: String,
+        val separatePackingTitle: (String) -> String,
+        val colQuantity: String
     )
 
     private fun labelsFor(language: Language): VeggiePdfLabels = when (language) {
         Language.DE -> VeggiePdfLabels(
-            buyerListTitle = "Gemüsebestellung — Einkaufsliste",
+            buyerListTitle = "Gemüsebestellung — Lieferantenliste",
             workerMatrixTitle = "Gemüsebestellung — Verteilmatrix",
             orderFormTitle = "Gemüsebestellung — Bestellformular",
             customerNameLabel = "Kunde / Name:",
@@ -98,10 +101,12 @@ object VeggieOrderPdfGenerator {
             grandTotalLabel = "Gesamtsumme:",
             emptyRoundMessage = "Keine Bestellungen in dieser Runde vorhanden.",
             matrixLegend = "Zellenaufbau: Oben = Bestellte Menge  |  Unten = Tatsächlich gelieferte Menge eintragen",
-            pagePrefix = "Seite"
+            pagePrefix = "Seite",
+            separatePackingTitle = { userName -> "Getrennt verpacken — $userName" },
+            colQuantity = "Menge"
         )
         Language.EN -> VeggiePdfLabels(
-            buyerListTitle = "Veggie Order — Buyer Shopping List",
+            buyerListTitle = "Veggie Order — Supplier Shopping List",
             workerMatrixTitle = "Veggie Order — Worker Sorting Matrix",
             orderFormTitle = "Veggie Order — Customer Order Form",
             customerNameLabel = "Customer Name:",
@@ -122,10 +127,12 @@ object VeggieOrderPdfGenerator {
             grandTotalLabel = "Grand Total:",
             emptyRoundMessage = "No orders placed in this round.",
             matrixLegend = "Cell layout: Top half = Ordered Quantity  |  Bottom half = Fill in actual delivered quantity",
-            pagePrefix = "Page"
+            pagePrefix = "Page",
+            separatePackingTitle = { userName -> "Separate Packing — $userName" },
+            colQuantity = "Quantity"
         )
         Language.BR -> VeggiePdfLabels(
-            buyerListTitle = "Pedido de Verduras — Lista de Compras",
+            buyerListTitle = "Pedido de Verduras — Lista do Fornecedor",
             workerMatrixTitle = "Pedido de Verduras — Matriz de Separação",
             orderFormTitle = "Pedido de Verduras — Formulário de Pedido",
             customerNameLabel = "Nome do Cliente:",
@@ -146,7 +153,9 @@ object VeggieOrderPdfGenerator {
             grandTotalLabel = "Total Geral:",
             emptyRoundMessage = "Nenhum pedido registrado nesta rodada.",
             matrixLegend = "Célula: Parte superior = Qtd. Pedida  |  Parte inferior = Preencher qtd./peso real entregue",
-            pagePrefix = "Pág."
+            pagePrefix = "Pág.",
+            separatePackingTitle = { userName -> "Embalagem Separada — $userName" },
+            colQuantity = "Quantidade"
         )
     }
 
@@ -159,10 +168,11 @@ object VeggieOrderPdfGenerator {
         language: Language = Language.BR,
         products: List<VeggieProduct> = emptyList(),
         filledSettlements: List<BuyerProductPriceDraft>? = null,
-        filledBuyerOperationFeeCents: Long? = null
+        filledBuyerOperationFeeCents: Long? = null,
+        users: List<User> = emptyList()
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        writeBuyerShoppingListPdf(out, round, entries, language, products, filledSettlements, filledBuyerOperationFeeCents)
+        writeBuyerShoppingListPdf(out, round, entries, language, products, filledSettlements, filledBuyerOperationFeeCents, users)
         return out.toByteArray()
     }
 
@@ -173,11 +183,12 @@ object VeggieOrderPdfGenerator {
         language: Language = Language.BR,
         products: List<VeggieProduct> = emptyList(),
         filledSettlements: List<BuyerProductPriceDraft>? = null,
-        filledBuyerOperationFeeCents: Long? = null
+        filledBuyerOperationFeeCents: Long? = null,
+        users: List<User> = emptyList()
     ): File {
         outputFile.parentFile?.mkdirs()
         FileOutputStream(outputFile).use { fos ->
-            writeBuyerShoppingListPdf(fos, round, entries, language, products, filledSettlements, filledBuyerOperationFeeCents)
+            writeBuyerShoppingListPdf(fos, round, entries, language, products, filledSettlements, filledBuyerOperationFeeCents, users)
         }
         AppLogger.info(TAG, "Generated Buyer Shopping List PDF at: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
         return outputFile
@@ -190,7 +201,8 @@ object VeggieOrderPdfGenerator {
         language: Language,
         products: List<VeggieProduct>,
         filledSettlements: List<BuyerProductPriceDraft>? = null,
-        filledBuyerOperationFeeCents: Long? = null
+        filledBuyerOperationFeeCents: Long? = null,
+        users: List<User> = emptyList()
     ) {
         val labels = labelsFor(language)
         val weekInfo = IsoWeekUtils.fromEpochMillis(round.openedAt)
@@ -227,28 +239,63 @@ object VeggieOrderPdfGenerator {
         }
 
         // Light, printer-friendly header styling (avoids dark toner-heavy bars)
-        fun addTh(text: String, align: Int = Element.ALIGN_LEFT) {
-            val cell = PdfPCell(Phrase(text, FONT_TH_BUYER)).apply {
-                backgroundColor = COLOR_BG_LIGHT
-                setPaddingTop(7f)
-                setPaddingBottom(7f)
-                setPaddingLeft(6f)
-                setPaddingRight(6f)
-                horizontalAlignment = align
-                verticalAlignment = Element.ALIGN_MIDDLE
+        fun addBuyerHeaderCell(targetTable: PdfPTable, text: String, align: Int = Element.ALIGN_LEFT) {
+            targetTable.addCell(
+                PdfPCell(Phrase(text, FONT_TH_BUYER)).apply {
+                    backgroundColor = COLOR_BG_LIGHT
+                    setPaddingTop(7f)
+                    setPaddingBottom(7f)
+                    setPaddingLeft(6f)
+                    setPaddingRight(6f)
+                    horizontalAlignment = align
+                    verticalAlignment = Element.ALIGN_MIDDLE
+                    border = Rectangle.BOX
+                    borderColor = COLOR_BORDER
+                    borderWidth = 0.75f
+                }
+            )
+        }
+
+        fun buildBuyerBodyCell(
+            text: String,
+            font: Font = FONT_BODY,
+            align: Int = Element.ALIGN_LEFT,
+            bg: Color,
+            minHeight: Float = 26f,
+            verticalPad: Float = 6f
+        ): PdfPCell {
+            return PdfPCell(Phrase(text, font)).apply {
+                backgroundColor = bg
                 border = Rectangle.BOX
                 borderColor = COLOR_BORDER
                 borderWidth = 0.75f
+                minimumHeight = minHeight
+                setPaddingLeft(6f)
+                setPaddingRight(6f)
+                setPaddingTop(verticalPad)
+                setPaddingBottom(verticalPad)
+                horizontalAlignment = align
+                verticalAlignment = Element.ALIGN_MIDDLE
             }
-            table.addCell(cell)
         }
 
+        fun resolveOrderedScaled(group: List<VeggieOrderEntry>): Long = group.sumOf {
+            if (it.orderedQuantityScaled > 0L) it.orderedQuantityScaled else it.deliveredQuantityScaled
+        }
+
+        fun formatBuyerUnitDisplay(sample: VeggieOrderEntry): String =
+            if (sample.deliveryUnitNameSnapshot != null && sample.deliveryUnitNameSnapshot != sample.unitNameSnapshot) {
+                "${sample.unitNameSnapshot} (${sample.deliveryUnitNameSnapshot})"
+            } else {
+                sample.unitNameSnapshot
+            }
+
         // Note: No "[Write-in]" label in headers per user requirement
-        addTh(labels.colProductName, Element.ALIGN_LEFT)
-        addTh(labels.colTotalQty, Element.ALIGN_CENTER)
-        addTh(labels.colUnit, Element.ALIGN_CENTER)
-        addTh(labels.colActualUnitPrice, Element.ALIGN_RIGHT)
-        addTh(labels.colTotalSpent, Element.ALIGN_RIGHT)
+        addBuyerHeaderCell(table, labels.colProductName, Element.ALIGN_LEFT)
+        addBuyerHeaderCell(table, labels.colTotalQty, Element.ALIGN_CENTER)
+        addBuyerHeaderCell(table, labels.colUnit, Element.ALIGN_CENTER)
+        addBuyerHeaderCell(table, labels.colActualUnitPrice, Element.ALIGN_RIGHT)
+        addBuyerHeaderCell(table, labels.colTotalSpent, Element.ALIGN_RIGHT)
 
         val includeFilledValues = filledSettlements != null || filledBuyerOperationFeeCents != null
         val settlementsByProductId = (filledSettlements ?: emptyList()).associateBy { it.productId }
@@ -266,9 +313,7 @@ object VeggieOrderPdfGenerator {
         } else {
             groupedByProduct.forEachIndexed { idx, productEntries ->
                 val sample = productEntries.first()
-                val totalOrderedScaled = productEntries.sumOf {
-                    if (it.orderedQuantityScaled > 0L) it.orderedQuantityScaled else it.deliveredQuantityScaled
-                }
+                val totalOrderedScaled = resolveOrderedScaled(productEntries)
                 val formattedTotalQty = VeggieQuantityScaling.formatScaledQuantity(
                     scaled = totalOrderedScaled,
                     allowDecimals = sample.allowDecimalsSnapshot,
@@ -276,35 +321,10 @@ object VeggieOrderPdfGenerator {
                 )
                 val rowBg = if (idx % 2 == 0) Color.WHITE else COLOR_BG_ZEBRA
 
-                fun buildDataCell(
-                    text: String,
-                    font: Font = FONT_BODY,
-                    align: Int = Element.ALIGN_LEFT,
-                    bg: Color = rowBg
-                ): PdfPCell {
-                    return PdfPCell(Phrase(text, font)).apply {
-                        backgroundColor = bg
-                        border = Rectangle.BOX
-                        borderColor = COLOR_BORDER
-                        borderWidth = 0.75f
-                        minimumHeight = 26f
-                        setPaddingLeft(6f)
-                        setPaddingRight(6f)
-                        setPaddingTop(6f)
-                        setPaddingBottom(6f)
-                        horizontalAlignment = align
-                        verticalAlignment = Element.ALIGN_MIDDLE
-                    }
-                }
-
-                val unitDisplay = if (sample.deliveryUnitNameSnapshot != null && sample.deliveryUnitNameSnapshot != sample.unitNameSnapshot) {
-                    "${sample.unitNameSnapshot} (${sample.deliveryUnitNameSnapshot})"
-                } else {
-                    sample.unitNameSnapshot
-                }
-                table.addCell(buildDataCell(sample.veggieNameSnapshot, FONT_BODY_BOLD, Element.ALIGN_LEFT))
-                table.addCell(buildDataCell(formattedTotalQty, FONT_BODY_BOLD, Element.ALIGN_CENTER))
-                table.addCell(buildDataCell(unitDisplay, FONT_BODY, Element.ALIGN_CENTER))
+                val unitDisplay = formatBuyerUnitDisplay(sample)
+                table.addCell(buildBuyerBodyCell(sample.veggieNameSnapshot, FONT_BODY_BOLD, Element.ALIGN_LEFT, rowBg))
+                table.addCell(buildBuyerBodyCell(formattedTotalQty, FONT_BODY_BOLD, Element.ALIGN_CENTER, rowBg))
+                table.addCell(buildBuyerBodyCell(unitDisplay, FONT_BODY, Element.ALIGN_CENTER, rowBg))
 
                 if (includeFilledValues) {
                     val settlement = settlementsByProductId[sample.veggieProductId]
@@ -318,12 +338,12 @@ object VeggieOrderPdfGenerator {
                     }
                     val unitPriceText = unitPriceCents?.let { Formatting.formatBrl(it, language) }.orEmpty()
                     val totalSpentText = resolvedTotalSpentCents?.let { Formatting.formatBrl(it, language) }.orEmpty()
-                    table.addCell(buildDataCell(unitPriceText, FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
-                    table.addCell(buildDataCell(totalSpentText, FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                    table.addCell(buildBuyerBodyCell(unitPriceText, FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                    table.addCell(buildBuyerBodyCell(totalSpentText, FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
                 } else {
                     // Blank write-in cells for Actual Unit Price and Total Spent
-                    table.addCell(buildDataCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
-                    table.addCell(buildDataCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                    table.addCell(buildBuyerBodyCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
+                    table.addCell(buildBuyerBodyCell("", FONT_BODY, Element.ALIGN_RIGHT, Color.WHITE))
                 }
             }
 
@@ -384,6 +404,69 @@ object VeggieOrderPdfGenerator {
         }
 
         document.add(table)
+
+        val separateProductIds = products
+            .filter { it.separateBuyerPdfPacking && !it.excludeFromBuyerPdf }
+            .map { it.id }
+            .toSet()
+        val separateUsers = users
+            .filter { it.separateBuyerPdfPacking }
+            .sortedByAccentInsensitive { it.veggieDisplayName }
+
+        if (separateProductIds.isNotEmpty() && separateUsers.isNotEmpty()) {
+            separateUsers.forEach { user ->
+                val userProductGroups = positiveEntries
+                    .filter { it.userId == user.id && it.veggieProductId in separateProductIds }
+                    .groupBy { it.veggieProductId }
+                    .values
+                    .filter { it.isNotEmpty() }
+                    .sortedByAccentInsensitive { it.first().veggieNameSnapshot }
+
+                if (userProductGroups.isNotEmpty()) {
+                    val sepTable = PdfPTable(floatArrayOf(58f, 22f, 20f)).apply {
+                        widthPercentage = 100f
+                        headerRows = 2
+                        setSpacingBefore(6f)
+                        setSpacingAfter(12f)
+                    }
+
+                    // Keep the section title inside the table header so it never orphans at a page break
+                    sepTable.addCell(
+                        PdfPCell(Phrase(labels.separatePackingTitle(user.veggieDisplayName), FONT_SECTION_TITLE)).apply {
+                            colspan = 3
+                            border = Rectangle.NO_BORDER
+                            setPaddingLeft(0f)
+                            setPaddingRight(0f)
+                            setPaddingTop(2f)
+                            setPaddingBottom(6f)
+                        }
+                    )
+
+                    addBuyerHeaderCell(sepTable, labels.colProductName, Element.ALIGN_LEFT)
+                    addBuyerHeaderCell(sepTable, labels.colQuantity, Element.ALIGN_CENTER)
+                    addBuyerHeaderCell(sepTable, labels.colUnit, Element.ALIGN_CENTER)
+
+                    userProductGroups.forEachIndexed { idx, userEntries ->
+                        val sample = userEntries.first()
+                        val userOrderedScaled = resolveOrderedScaled(userEntries)
+                        val formattedUserQty = VeggieQuantityScaling.formatScaledQuantity(
+                            scaled = userOrderedScaled,
+                            allowDecimals = sample.allowDecimalsSnapshot,
+                            decimalSeparator = decimalSep
+                        )
+                        val unitDisplay = formatBuyerUnitDisplay(sample)
+                        val rowBg = if (idx % 2 == 0) Color.WHITE else COLOR_BG_ZEBRA
+
+                        sepTable.addCell(buildBuyerBodyCell(sample.veggieNameSnapshot, FONT_BODY_BOLD, Element.ALIGN_LEFT, rowBg, minHeight = 24f, verticalPad = 5f))
+                        sepTable.addCell(buildBuyerBodyCell(formattedUserQty, FONT_BODY_BOLD, Element.ALIGN_CENTER, rowBg, minHeight = 24f, verticalPad = 5f))
+                        sepTable.addCell(buildBuyerBodyCell(unitDisplay, FONT_BODY, Element.ALIGN_CENTER, rowBg, minHeight = 24f, verticalPad = 5f))
+                    }
+
+                    document.add(sepTable)
+                }
+            }
+        }
+
         document.close()
     }
 

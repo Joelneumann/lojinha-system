@@ -43,10 +43,12 @@ Defined in [`User.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lojinha/do
 | `secondaryCurrency` | `SecondaryCurrency` | Visual reference currency (`NONE`, `USD`, `EUR`). Default: `NONE`. |
 | `pin` | `String?` | Optional numeric PIN, hashed using SHA-256 with salt. |
 | `requirePinOnKiosk` | `Boolean` | Whether the PIN prompt is enforced when logging in on the Desktop POS kiosk. Default: `true`. |
+| `barcodeBypassPin` | `Boolean` | Whether scanning the user's personal barcode on the Desktop POS kiosk bypasses the PIN prompt. Default: `false`. |
 | `userBarcode` | `String?` | Optional scanned barcode string (e.g., Code 128 / EAN). |
 | `userBarcodeNumber` | `String?` | Optional visual barcode identifier displayed on badges/cards. |
 | `isActive` | `Boolean` | Whether the user is active on the POS terminal. Default: `true`. |
 | `isDeleted` | `Boolean` | Soft-delete flag. Default: `false`. |
+| `separateBuyerPdfPacking` | `Boolean` | Whether this user's veggie orders are grouped into a separate packing section on the Supplier Shopping List PDF. Default: `false`. |
 | `avatar` | `UserAvatarConfig` | Visual avatar configuration (`type`: `INITIALS` or `EMOJI`, `emoji`: String, `colorHex`: String). |
 
 ### Lifecycle Rules
@@ -180,8 +182,8 @@ Single-row configuration entity persisted in Room SQLite.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `adminPasswordHash` | `String` | SHA-256 of `"admin"` | Master admin password hash. |
-| `buyerPasswordHash` | `String` | `""` | Optional Buyer Portal password hash (enables the scoped Buyer Portal role when non-blank). |
-| `buyerLoginName` | `String` | `"Buyer"` | Dynamic login identifier for the Buyer Portal (case/accent-insensitive, reserved alongside `"Admin"` against all user names and nicknames). |
+| `buyerPasswordHash` | `String` | `""` | Optional Supplier Portal password hash (enables the scoped Supplier Portal role when non-blank). |
+| `buyerLoginName` | `String` | `"Supplier"` | Dynamic login identifier for the Supplier Portal (case/accent-insensitive, reserved alongside `"Admin"` against all user names and nicknames). |
 | `globalMarkupPercent` | `Double` | `0.0` | Default markup percentage applied to catalog items without custom markup. |
 | `usdExchangeRate` | `Double` | `0.18` | Conversion rate: 1 BRL = X USD (manual or via API). |
 | `eurExchangeRate` | `Double` | `0.16` | Conversion rate: 1 BRL = X EUR (manual or via API). |
@@ -200,7 +202,7 @@ Single-row configuration entity persisted in Room SQLite.
 | `veggieAutoOpenEnabled` | `Boolean` | `false` | Enables automatic weekly Veggie Order round opening. |
 | `veggieAutoOpenDayOfWeek` | `Int` | `1` | ISO day of week (`1` = Monday .. `7` = Sunday) for auto-opening rounds. |
 | `veggieAutoOpenTime` | `String` | `"08:00"` | Local 24-hour `"HH:mm"` time slot for auto-opening rounds. |
-| `defaultVeggieBuyerFeeCents` | `Long` | `0L` | Default buyer operation fee (in cents) pre-filled on new rounds. |
+| `defaultVeggieBuyerFeeCents` | `Long` | `0L` | Default supplier operation fee (in cents) pre-filled on new rounds. |
 | `defaultVeggieTransportFeeCents` | `Long` | `0L` | Default transport fee (in cents) pre-filled on new rounds. |
 
 ---
@@ -314,8 +316,8 @@ Defined in [`VeggieModels.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lo
 Manages recurring weekly produce ordering rounds, dual-unit catalogs, and proportional market settlement:
 
 * **`VeggieUnitType`:** Defines ordering and delivery units (`id`, `name`, `allowDecimals`, `isActive`).
-* **`VeggieProduct`:** Catalog item (`id`, `name`, `description`, `estimatedPriceCents`, `unitTypeId`, optional `deliveryUnitTypeId`, `imageFileName`, `excludeFromBuyerPdf`, `isActive`, `isDeleted`).
-* **`VeggieOrderRound`:** Weekly round (`OPEN`, `CLOSED`, `SETTLED`) with `buyerOperationFeeCents`, `transportFeeCents`, optional `transporterUserId`, PDF export timestamps (`buyerPdfExportedAt`, `workerPdfExportedAt`, `buyerPortalPdfExportedAt`), and `ordersUpdatedAt` (tracks whether orders changed after the last Buyer Portal PDF export).
+* **`VeggieProduct`:** Catalog item (`id`, `name`, `description`, `estimatedPriceCents`, `unitTypeId`, optional `deliveryUnitTypeId`, `imageFileName`, `excludeFromBuyerPdf`, `separateBuyerPdfPacking`, `isActive`, `isDeleted`).
+* **`VeggieOrderRound`:** Weekly round (`OPEN`, `CLOSED`, `SETTLED`) with `buyerOperationFeeCents`, `transportFeeCents`, optional `transporterUserId`, PDF export timestamps (`buyerPdfExportedAt`, `workerPdfExportedAt`, `buyerPortalPdfExportedAt`), and `ordersUpdatedAt` (tracks whether orders changed after the last Supplier Portal PDF export).
 * **`VeggieRoundProductSettlement`:** Per-product market settlement record (`marketUnitPriceCents`, `totalSpentCents`).
 * **`VeggieOrderEntry`:** Per-user, per-product order line with snapshotted product/unit names, `orderedQuantityScaled`, `actualQuantityScaled`, `effectiveUnitPriceCents`, and `finalItemTotalCents`. Quantities use fixed-point scaling (`VEGGIE_QTY_SCALE = 1000L`, e.g., `1,5` → `1500L`).
 
