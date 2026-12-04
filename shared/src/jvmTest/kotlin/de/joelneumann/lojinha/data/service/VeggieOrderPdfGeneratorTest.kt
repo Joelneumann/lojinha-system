@@ -413,4 +413,92 @@ class VeggieOrderPdfGeneratorTest {
             reader.close()
         }
     }
+
+    @Test
+    fun buyerShoppingListPdf_rendersSeparatePackingSectionForMarkedUsersAndProducts() {
+        val round = VeggieOrderRound(
+            id = "r-sep",
+            openedAt = 1_760_000_000_000L,
+            status = VeggieRoundStatus.CLOSED
+        )
+        val users = listOf(
+            de.joelneumann.lojinha.domain.model.User(id = "u-alice", name = "Alice", separateBuyerPdfPacking = false),
+            de.joelneumann.lojinha.domain.model.User(id = "u-hall", name = "Dining Hall", nickname = "Refeitório", separateBuyerPdfPacking = true),
+            de.joelneumann.lojinha.domain.model.User(id = "u-empty", name = "Guest House", separateBuyerPdfPacking = true)
+        )
+        val products = listOf(
+            VeggieProduct(id = "vp-tom", name = "Tomato", unitTypeId = "u-kg", separateBuyerPdfPacking = true),
+            VeggieProduct(id = "vp-let", name = "Lettuce", unitTypeId = "u-pc", separateBuyerPdfPacking = false),
+            VeggieProduct(id = "vp-exc", name = "Local Herb", unitTypeId = "u-pc", excludeFromBuyerPdf = true, separateBuyerPdfPacking = true)
+        )
+        val entries = listOf(
+            VeggieOrderEntry(
+                id = "e-1",
+                roundId = round.id,
+                userId = "u-alice",
+                userNameSnapshot = "Alice",
+                veggieProductId = "vp-tom",
+                veggieNameSnapshot = "Tomato",
+                unitNameSnapshot = "kg",
+                allowDecimalsSnapshot = true,
+                orderedQuantityScaled = 2_000L
+            ),
+            VeggieOrderEntry(
+                id = "e-2",
+                roundId = round.id,
+                userId = "u-hall",
+                userNameSnapshot = "Dining Hall",
+                veggieProductId = "vp-tom",
+                veggieNameSnapshot = "Tomato",
+                unitNameSnapshot = "kg",
+                allowDecimalsSnapshot = true,
+                orderedQuantityScaled = 3_500L
+            ),
+            VeggieOrderEntry(
+                id = "e-3",
+                roundId = round.id,
+                userId = "u-hall",
+                userNameSnapshot = "Dining Hall",
+                veggieProductId = "vp-let",
+                veggieNameSnapshot = "Lettuce",
+                unitNameSnapshot = "Unit",
+                allowDecimalsSnapshot = false,
+                orderedQuantityScaled = 4_000L
+            ),
+            VeggieOrderEntry(
+                id = "e-4",
+                roundId = round.id,
+                userId = "u-hall",
+                userNameSnapshot = "Dining Hall",
+                veggieProductId = "vp-exc",
+                veggieNameSnapshot = "Local Herb",
+                unitNameSnapshot = "Unit",
+                allowDecimalsSnapshot = false,
+                orderedQuantityScaled = 5_000L
+            )
+        )
+
+        val bytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
+            round = round,
+            entries = entries,
+            language = Language.EN,
+            products = products,
+            users = users
+        )
+        val reader = com.lowagie.text.pdf.PdfReader(bytes)
+        try {
+            val text = com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1)
+            // Main list keeps combined total (2 + 3.5 = 5.5)
+            assertTrue(text.contains("5.5"), "Main list should include combined Tomato quantity 5.5")
+            // Separate packing section uses veggieDisplayName (nickname) and lists only Tomato (3.5)
+            assertTrue(text.contains("Separate Packing — Refeitório"), "Should render section header for marked user")
+            assertTrue(text.contains("3.5"), "Separated section should show Dining Hall Tomato quantity 3.5")
+            // Guest House did not order any marked product -> should not appear
+            assertFalse(text.contains("Guest House"), "Marked user with no matching items should not have an empty section")
+            // Excluded product should not appear anywhere
+            assertFalse(text.contains("Local Herb"), "Excluded product must not appear in main or separated list")
+        } finally {
+            reader.close()
+        }
+    }
 }

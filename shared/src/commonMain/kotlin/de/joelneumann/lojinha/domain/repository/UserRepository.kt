@@ -18,7 +18,8 @@ interface UserRepository {
         secondaryCurrency: SecondaryCurrency,
         avatar: UserAvatarConfig,
         pinHash: String?,
-        requirePinOnKiosk: Boolean
+        requirePinOnKiosk: Boolean,
+        barcodeBypassPin: Boolean = false
     ): User? {
         val existing = getUserById(userId) ?: return null
         val updated = existing.copy(
@@ -26,7 +27,8 @@ interface UserRepository {
             secondaryCurrency = secondaryCurrency,
             avatar = avatar,
             pin = pinHash,
-            requirePinOnKiosk = requirePinOnKiosk
+            requirePinOnKiosk = requirePinOnKiosk,
+            barcodeBypassPin = barcodeBypassPin
         )
         saveUser(updated)
         return updated

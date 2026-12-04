@@ -548,6 +548,12 @@ private fun VeggieCatalogProductRow(
                             type = AdminBadgeType.WARNING
                         )
                     }
+                    if (product.separateBuyerPdfPacking) {
+                        AdminStatusBadge(
+                            text = strings.veggieSeparateBuyerPdfPackingBadge,
+                            type = AdminBadgeType.NAVY
+                        )
+                    }
                     if (!product.isActive) {
                         AdminStatusBadge(
                             text = strings.disabled,

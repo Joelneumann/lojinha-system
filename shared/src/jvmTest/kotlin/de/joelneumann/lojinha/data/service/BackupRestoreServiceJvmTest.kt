@@ -1894,9 +1894,118 @@ class BackupRestoreServiceJvmTest {
         service.wipeAllData(preserveBackupRoutines = true, preserveAdminPassword = true)
         assertEquals("Comprador", db.settingsDao().getSettings()?.buyerLoginName)
 
-        // 6. Wipe with preserveAdminPassword = false -> resets to "Buyer"
+        // 6. Wipe with preserveAdminPassword = false -> resets to "Supplier"
         service.wipeAllData(preserveBackupRoutines = true, preserveAdminPassword = false)
-        assertEquals("Buyer", db.settingsDao().getSettings()?.buyerLoginName)
+        assertEquals("Supplier", db.settingsDao().getSettings()?.buyerLoginName)
+    }
+
+    @Test
+    fun testBarcodeBypassPin_migrationAndCsvRoundtrip() = runTest {
+        // 1. Verify MIGRATION_23_24 adds barcodeBypassPin defaulting to 0 (false)
+        val migDbFile = File(tempDir, "mig_23_24.db")
+        val rawConn = BundledSQLiteDriver().open(migDbFile.absolutePath)
+        try {
+            rawConn.execSQL("CREATE TABLE `users` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `balance` INTEGER NOT NULL, `language` TEXT NOT NULL, `secondaryCurrency` TEXT NOT NULL, `pin` TEXT, `userBarcode` TEXT, `userBarcodeNumber` TEXT, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL DEFAULT 0, `avatarType` TEXT NOT NULL DEFAULT 'INITIALS', `avatarEmoji` TEXT NOT NULL DEFAULT '😀', `avatarColor` TEXT NOT NULL DEFAULT '#1E293B', `requirePinOnKiosk` INTEGER NOT NULL DEFAULT 1, `nickname` TEXT DEFAULT NULL, PRIMARY KEY(`id`))")
+            rawConn.execSQL("INSERT INTO `users` (`id`, `name`, `balance`, `language`, `secondaryCurrency`, `isActive`) VALUES ('u1', 'Alice', 0, 'en', 'NONE', 1)")
+            DatabaseFactory.MIGRATION_23_24.migrate(rawConn)
+            val stmt = rawConn.prepare("SELECT barcodeBypassPin FROM users WHERE id = 'u1'")
+            try {
+                assertTrue(stmt.step())
+                assertEquals(0L, stmt.getLong(0))
+            } finally {
+                stmt.close()
+            }
+        } finally {
+            rawConn.close()
+        }
+
+        // 2. Verify CSV import/export preserves barcodeBypassPin
+        val usersCsv = File(tempDir, "barcode_bypass_users.csv")
+        usersCsv.writeText(
+            """
+            id;name;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin
+            u-bypass;Bypass User;0,00;en;NONE;1234;BP-100;BP-100;true;false;INITIALS;😀;#1E293B;true;true
+            u-default;Default User;0,00;en;NONE;1234;DF-100;DF-100;true;false;INITIALS;😀;#1E293B;true;
+            """.trimIndent()
+        )
+        val csvRes = service.importUsersFromCsv(usersCsv, dryRun = false)
+        assertEquals(2, csvRes.addedCount)
+
+        val bypassUser = db.userDao().getUserById("u-bypass")
+        val defaultUser = db.userDao().getUserById("u-default")
+        assertNotNull(bypassUser)
+        assertNotNull(defaultUser)
+        assertTrue(bypassUser.barcodeBypassPin)
+        assertFalse(defaultUser.barcodeBypassPin)
+
+        val exportedCsv = CsvExportFormatter.formatUsersCsv(listOf(bypassUser.toDomain(), defaultUser.toDomain()))
+        assertTrue(exportedCsv.contains("barcodeBypassPin"))
+        assertTrue(exportedCsv.lines().any { it.startsWith("u-bypass;") && it.endsWith(";true;false") })
+        assertTrue(exportedCsv.lines().any { it.startsWith("u-default;") && it.endsWith(";false;false") })
+    }
+
+    @Test
+    fun testSeparateBuyerPdfPacking_migrationAndCsvRoundtrip() = runTest {
+        val migDbFile = File(tempDir, "mig_24_25.db")
+        val rawConn = BundledSQLiteDriver().open(migDbFile.absolutePath)
+        try {
+            rawConn.execSQL("CREATE TABLE `users` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `balance` INTEGER NOT NULL, `language` TEXT NOT NULL, `secondaryCurrency` TEXT NOT NULL, `pin` TEXT, `userBarcode` TEXT, `userBarcodeNumber` TEXT, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL DEFAULT 0, `avatarType` TEXT NOT NULL DEFAULT 'INITIALS', `avatarEmoji` TEXT NOT NULL DEFAULT '😀', `avatarColor` TEXT NOT NULL DEFAULT '#1E293B', `requirePinOnKiosk` INTEGER NOT NULL DEFAULT 1, `barcodeBypassPin` INTEGER NOT NULL DEFAULT 0, `nickname` TEXT DEFAULT NULL, PRIMARY KEY(`id`))")
+            rawConn.execSQL("CREATE TABLE `veggie_products` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT, `estimatedPriceCents` INTEGER, `unitTypeId` TEXT NOT NULL, `deliveryUnitTypeId` TEXT DEFAULT NULL, `imageFileName` TEXT, `excludeFromBuyerPdf` INTEGER NOT NULL DEFAULT 0, `isActive` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+            rawConn.execSQL("INSERT INTO `users` (`id`, `name`, `balance`, `language`, `secondaryCurrency`, `isActive`) VALUES ('u1', 'Dining Hall', 0, 'en', 'NONE', 1)")
+            rawConn.execSQL("INSERT INTO `veggie_products` (`id`, `name`, `unitTypeId`, `isActive`, `isDeleted`, `updatedAt`) VALUES ('vp1', 'Tomato', 'unit-kg', 1, 0, 1000)")
+            DatabaseFactory.MIGRATION_24_25.migrate(rawConn)
+            val uStmt = rawConn.prepare("SELECT separateBuyerPdfPacking FROM users WHERE id = 'u1'")
+            try {
+                assertTrue(uStmt.step())
+                assertEquals(0L, uStmt.getLong(0))
+            } finally {
+                uStmt.close()
+            }
+            val pStmt = rawConn.prepare("SELECT separateBuyerPdfPacking FROM veggie_products WHERE id = 'vp1'")
+            try {
+                assertTrue(pStmt.step())
+                assertEquals(0L, pStmt.getLong(0))
+            } finally {
+                pStmt.close()
+            }
+        } finally {
+            rawConn.close()
+        }
+
+        val usersCsv = File(tempDir, "separate_packing_users.csv")
+        usersCsv.writeText(
+            """
+            id;name;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin;separateBuyerPdfPacking
+            u-hall;Dining Hall;0,00;en;NONE;;;;true;false;INITIALS;😀;#1E293B;true;false;true
+            """.trimIndent()
+        )
+        val uCsvRes = service.importUsersFromCsv(usersCsv, dryRun = false)
+        assertEquals(1, uCsvRes.addedCount)
+        val hallUser = db.userDao().getUserById("u-hall")
+        assertNotNull(hallUser)
+        assertTrue(hallUser.separateBuyerPdfPacking)
+
+        db.veggieOrderDao().insertOrUpdateUnitType(VeggieUnitTypeEntity(id = "unit-kg", name = "kg", allowDecimals = true, isActive = true, updatedAt = 1L))
+        val productsCsv = File(tempDir, "separate_packing_products.csv")
+        productsCsv.writeText(
+            """
+            id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;separateBuyerPdfPacking;isActive;isDeleted;deliveryUnitTypeId
+            vp-sep;Tomato;;5,00;unit-kg;kg;true;;false;true;true;false;
+            """.trimIndent()
+        )
+        val pCsvRes = service.importVeggieProductsFromCsv(productsCsv, dryRun = false)
+        assertEquals(1, pCsvRes.addedCount)
+        val sepProd = db.veggieOrderDao().getVeggieProductById("vp-sep")
+        assertNotNull(sepProd)
+        assertTrue(sepProd.separateBuyerPdfPacking)
+
+        val exportedUsersCsv = CsvExportFormatter.formatUsersCsv(listOf(hallUser.toDomain()))
+        assertTrue(exportedUsersCsv.contains("separateBuyerPdfPacking"))
+        assertTrue(exportedUsersCsv.lines().any { it.startsWith("u-hall;") && it.endsWith(";true") })
+
+        val exportedProductsCsv = CsvExportFormatter.formatVeggieProductsCsv(listOf(sepProd.toDomain()), listOf(VeggieUnitType(id = "unit-kg", name = "kg", allowDecimals = true)))
+        assertTrue(exportedProductsCsv.contains("separateBuyerPdfPacking"))
+        assertTrue(exportedProductsCsv.lines().any { it.startsWith("vp-sep;") && it.contains(";false;true;true;false;") })
     }
 }
 

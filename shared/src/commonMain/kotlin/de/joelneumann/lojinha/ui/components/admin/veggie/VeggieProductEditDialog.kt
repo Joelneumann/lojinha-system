@@ -1,6 +1,7 @@
 package de.joelneumann.lojinha.ui.components.admin.veggie
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +64,7 @@ fun VeggieProductEditDialog(
         )
     }
     var excludeFromBuyerPdf by remember(product.id) { mutableStateOf(product.excludeFromBuyerPdf) }
+    var separateBuyerPdfPacking by remember(product.id) { mutableStateOf(product.separateBuyerPdfPacking) }
     var selectedImageBytes by remember(product.id) { mutableStateOf<ByteArray?>(null) }
     var removeExistingImage by remember(product.id) { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -80,6 +83,7 @@ fun VeggieProductEditDialog(
             selectedUnitId != product.unitTypeId ||
             selectedDeliveryUnitId != product.deliveryUnitTypeId ||
             excludeFromBuyerPdf != product.excludeFromBuyerPdf ||
+            separateBuyerPdfPacking != product.separateBuyerPdfPacking ||
             selectedImageBytes != null ||
             removeExistingImage
 
@@ -108,6 +112,7 @@ fun VeggieProductEditDialog(
                 unitTypeId = selectedUnitId,
                 deliveryUnitTypeId = selectedDeliveryUnitId,
                 excludeFromBuyerPdf = excludeFromBuyerPdf,
+                separateBuyerPdfPacking = separateBuyerPdfPacking,
                 imageFileName = if (removeExistingImage && selectedImageBytes == null) null else product.imageFileName,
                 updatedAt = currentTimeMillis()
             )
@@ -160,6 +165,7 @@ fun VeggieProductEditDialog(
                                 selectedUnitId = product.unitTypeId
                                 selectedDeliveryUnitId = product.deliveryUnitTypeId
                                 excludeFromBuyerPdf = product.excludeFromBuyerPdf
+                                separateBuyerPdfPacking = product.separateBuyerPdfPacking
                                 selectedImageBytes = null
                                 removeExistingImage = false
                             },
@@ -415,6 +421,38 @@ fun VeggieProductEditDialog(
                         fontWeight = FontWeight.SemiBold,
                         color = PrimaryNavy
                     )
+                }
+
+                // Separate Packing on Buyer PDF Checkbox
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !excludeFromBuyerPdf) {
+                            separateBuyerPdfPacking = !separateBuyerPdfPacking
+                        }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Checkbox(
+                        checked = separateBuyerPdfPacking,
+                        onCheckedChange = { separateBuyerPdfPacking = it },
+                        enabled = !excludeFromBuyerPdf
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column {
+                        Text(
+                            text = strings.veggieSeparateBuyerPdfPackingLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (excludeFromBuyerPdf) TextSecondaryMuted else PrimaryNavy
+                        )
+                        Text(
+                            text = strings.veggieSeparateBuyerPdfPackingHint,
+                            fontSize = 11.5.sp,
+                            color = TextSecondaryMuted
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = DividerBorder)

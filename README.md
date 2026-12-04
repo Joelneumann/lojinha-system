@@ -9,9 +9,9 @@ A local, offline-first Point-of-Sale (POS) and prepaid balance management system
 * **Prepaid Balance System & Visual Warning Banners:** Users deposit funds with an administrator and shop on credit. Negative balances are supported with clear debit tracking. Customizable **amber (low balance)** and **red (negative balance)** warning banners notify users in shopping and account history views based on configurable threshold settings.
 * **100% Offline-First Architecture:** Operates completely independently of an internet connection using local SQLite storage with WAL (Write-Ahead Logging) checkpointing via AndroidX Room.
 * **Dual Interface (Desktop Kiosk & Remote Web Portals):**
-  * **Desktop POS Terminal:** Fullscreen Compose Multiplatform kiosk optimized for keyboard-wedge USB barcode scanners and rapid touchscreen or mouse navigation.
-  * **Remote Web Admin, Customer & Buyer Portals (Kotlin/Wasm):** Embedded Ktor Netty server running on port `8080` (or `8081`) serving a production WebAssembly SPA over LAN, complete with `HttpOnly` session cookie authentication, brute-force rate limiting, real-time Server-Sent Events (SSE), Gzip compression, and RFC-compliant HTTP `ETag` / `Cache-Control` asset delivery.
-* **Weekly Veggie Orders, Customer Portal & Buyer Portal:** End-to-end community produce ordering with dual-unit catalog products, automated weekly round opening, mobile-friendly **Customer Network Portal** self-ordering (PWA), a scoped **Buyer Portal** for market-run PDF downloads and live draft price entry, Largest Remainder proportional settlement, and Buyer / Worker / Order Form PDFs (see [Veggie Orders Guide](doc/VEGGIE_ORDERS.md)).
+  * **Desktop POS Terminal:** Fullscreen Compose Multiplatform kiosk optimized for keyboard-wedge USB barcode scanners, Toledo Prix 3 Plus serial scales, and rapid touchscreen or mouse navigation.
+  * **Remote Web Admin, Customer & Supplier Portals (Kotlin/Wasm):** Embedded Ktor Netty server running on port `8080` (or `8081`) serving a production WebAssembly SPA over LAN, complete with `HttpOnly` session cookie authentication, brute-force rate limiting, real-time Server-Sent Events (SSE), Gzip compression, and RFC-compliant HTTP `ETag` / `Cache-Control` asset delivery.
+* **Weekly Veggie Orders, Customer Portal & Supplier Portal:** End-to-end community produce ordering with dual-unit catalog products, automated weekly round opening, mobile-friendly **Customer Network Portal** self-ordering (PWA), a scoped **Supplier Portal** for market-run PDF downloads and live draft price entry, Largest Remainder proportional settlement, and Supplier / Worker / Order Form PDFs (see [Veggie Orders Guide](doc/VEGGIE_ORDERS.md)).
 * **Product Suggestions & Admin Notes:** Kiosk users can submit wishlist requests, restock suggestions, or messages to the administration directly from the shopping screen (via a lightbulb icon in the header). In addition, when a purchase depletes a product's stock to `0`, Lojinha automatically generates a localized **stock-zero system alert** (`STOCK_ZERO`). Admins can search, review, delete, or forward stock-zero alerts directly to the Shopping List in a dedicated Admin Notes tab with full CSV export support.
 * **Persistent Admin Shopping List & PDF Checklist Export:** Maintain a persistent restocking list across desktop and Web Admin with catalog-linked product search, custom items, live current-stock badges, inline editing, drag-and-drop reordering, weekly review status tracking (`New`, `Edited`, `Confirmed`, `Unadjusted`), and compact localized A4 PDF checklist export (localized filename such as `ShoppingList_<date>.pdf` / `Einkaufsliste_<date>.pdf` / `ListaDeCompras_<date>.pdf`).
 * **Product History & Moving-Average Stock Tracking:** Inspect an item's paginated audit timeline combining purchases, cancellations, and manual stock adjustments with a running `Stock After` column, plus optional moving-average purchase price recalculation on restock.
@@ -39,6 +39,8 @@ A local, offline-first Point-of-Sale (POS) and prepaid balance management system
   * Fractional weight support with comma decimal representations (e.g., `1,5 kg` → `1500 g`).
 * **Ergonomic Shopping Cart:**
   * Newly scanned or selected items are automatically placed at the **top of the cart** (index 0) for immediate visibility on POS touchscreens and kiosk displays.
+* **Hardware & Scale Integration:**
+  * Supports keyboard-wedge USB barcode scanners and **Toledo Prix 3 Plus** serial/USB scales (see [Scale Setup Guide](doc/SCALE_SETUP.md)) with automatic weight fill in the POS weight dialog and `F10` weight capture in the Admin Veggie Settlement Matrix.
 * **Diagnostics & Reliability:**
   * Persistent rolling file logger and uncaught JVM exception crash interceptor (see [Storage Locations](doc/STORAGE_LOCATIONS.md)).
   * One-click **Diagnostic Support Bundle** export (`.zip`) containing logs, database stats, and system environment info.
@@ -57,7 +59,7 @@ A local, offline-first Point-of-Sale (POS) and prepaid balance management system
 | **Document Generation** | OpenPDF (JVM) | Server/Desktop PDF rendering for printable transaction account statements and compact shopping list checklists |
 | **Database & Storage** | AndroidX Room (KMP) with SQLite Bundled Driver | Local relational persistence with Room migrations |
 | **Serialization & Time** | `kotlinx.serialization` & `kotlinx.datetime` | JSON serialization and timezone-aware schedule calculations |
-| **Hardware & Input** | USB Barcode Scanner (Keyboard Wedge) / Mouse / Keyboard | Fast auto-focus text fields and accent-insensitive search |
+| **Hardware & Input** | USB Barcode Scanner, Toledo Prix 3 Plus Scale, Mouse / Keyboard | Fast auto-focus text fields, accent-insensitive search, and live serial weight capture |
 | **Packaging & Targets** | Compose Desktop Packager | Native distributions: Windows (`.msi`), macOS (`.dmg`), Linux (`.deb`) |
 
 ---
@@ -106,7 +108,7 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * Displays active users in a responsive grid.
 * **Search / Filter:** Fast text filter for user names with accent insensitivity and auto-focus.
 * **Instant Login:** Scans **User Barcodes** (with `Enter` suffix) or clicks a user card.
-* **PIN Authentication:** If a user has configured a PIN, a masked input dialog appears. **Admin Bypass:** Admins can unlock any user account by entering the master admin password into the PIN prompt.
+* **PIN Authentication:** If a user has configured a PIN (and `requirePinOnKiosk` is enabled), a masked input dialog appears. Users can also enable **Barcode PIN Bypass** (`barcodeBypassPin`) to skip the PIN prompt when scanning their personal barcode on the store kiosk. **Admin Bypass:** Admins can unlock any user account by entering the master admin password into the PIN prompt.
 * **Admin Login Button:** Password-protected gateway to Admin Management.
 
 #### 2. Shopping Screen (Landing Screen After Login)
@@ -115,7 +117,7 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * **Product Input:**
   * Catalog items are displayed dynamically on search or barcode scan to keep the view clean.
   * **Piece Goods (`PIECE`):** Adds 1 unit on scan/click; repeated scans increment quantity (+1).
-  * **Weighted Goods (`WEIGHT`):** Prompts a dialog for weight input in kg on scan/click (accepts `,` and `.` decimal points, e.g. `1,5` → `1500 g`), with quick preset buttons (`250g`, `500g`, `1kg`, `1.5kg`).
+  * **Weighted Goods (`WEIGHT`):** Prompts a dialog for weight input in kg on scan/click (accepts `,` and `.` decimal points, e.g. `1,5` → `1500 g`), with quick preset buttons (`250g`, `500g`, `1kg`, `1.5kg`) and automatic live weight fill when a **Toledo Prix 3 Plus** serial scale is connected.
 * **Cart View (Right Side):**
   * Newly added items appear at the **top of the cart** (index 0) for instant verification.
   * Shows item name, quantity, unit price (with markup applied), and total line price.
@@ -180,11 +182,11 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
   * Items track their review state relative to the previous PDF export (`New`, `Edited`, `Confirmed`, `Unadjusted`).
   * Existing items carried over from a previous export start as **Unadjusted** (`isPendingReview`) until edited or explicitly confirmed with the check toggle.
 * **Compact PDF Checklist Export:**
-  * Clicking **Export PDF** opens an approval dialog listing any remaining `Unadjusted` items before generating a compact, localized A4 checklist (localized filename by language, e.g., `ShoppingList_<date>.pdf`) with checkboxes, current stock, quantities, and item names (available on both Desktop and Web Admin download).
+  * Clicking **Export PDF** opens an approval dialog listing any remaining `Unadjusted` items before generating a compact, localized A4 checklist (localized filename by language, e.g., `ShoppingList_<date>.pdf`) with left-hand checkboxes, item names, current stock, and quantities (available on both Desktop and Web Admin download).
   * Exporting commits the new baseline (`lastExportedName`, `lastExportedQuantity`) so items transition cleanly into the next weekly review cycle.
 
 #### 4. Users Tab (`F4`)
-* Create and edit users (Name, unique Nickname up to 10 chars, Language, PIN, Kiosk PIN enforcement toggle `requirePinOnKiosk`, Barcode, Barcode ID, and Avatar config).
+* Create and edit users (Name, unique Nickname up to 10 chars, Language, PIN, Kiosk PIN enforcement toggle `requirePinOnKiosk`, Barcode PIN bypass `barcodeBypassPin`, Separate Supplier PDF packing toggle `separateBuyerPdfPacking`, Barcode, Barcode ID, and Avatar config).
 * Segregated collapsible sections: **Active Accounts**, **Deactivated Accounts**, and **Deleted Accounts** with 1-click reactivate/restore workflows.
 * Inline quick balance adjustment (`+` / `-`) with Enter key support.
 * **Custom Income / Expense Dialogs:** Add deposits or deductions with customizable note descriptions.
@@ -199,10 +201,10 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * 1-click **Execute Billing** runs an atomic batch transaction across all assigned members, logs individual debit transactions, and updates the `lastExecutionTime` tracker.
 
 #### 6. Veggie Orders Tab (`F6`)
-* Manage weekly **Veggie Order Rounds** (manual open/close/reopen/delete, or automated weekly opening via `VeggieRoundAutoScheduler` with configurable day, time, and default fees), dual-unit catalog products with thumbnails, custom unit types, buyer PDF exclusion (`excludeFromBuyerPdf`), and CSV import (`veggie_products.csv`).
+* Manage weekly **Veggie Order Rounds** (manual open/close/reopen/delete, or automated weekly opening via `VeggieRoundAutoScheduler` with configurable day, time, and default fees), dual-unit catalog products with thumbnails, custom unit types, supplier PDF exclusion (`excludeFromBuyerPdf`), separate packing sections (`separateBuyerPdfPacking`), and CSV import (`veggie_products.csv`).
 * Searchable **Add / Edit Order** modal for managing customer entries directly in the round.
-* Interactive settlement matrix with draft persistence, Largest Remainder proportional cost distribution, equal fee splitting, transporter credit, and re-settlement differential corrections.
-* Export **Buyer Shopping List PDF** (respecting `excludeFromBuyerPdf`), **Worker Sorting Matrix PDF** (using `User.veggieDisplayName` / `nickname`), and blank **Customer Order Form PDF**.
+* Interactive settlement matrix with draft persistence, missing/zero price highlighting, `F10` / **Use Scale** weight capture (when a Toledo Prix 3 Plus scale is connected), Largest Remainder proportional cost distribution, equal fee splitting, transporter credit, and re-settlement differential corrections.
+* Export **Supplier Shopping List PDF** (respecting `excludeFromBuyerPdf` and rendering separate packing sections for users/products marked with `separateBuyerPdfPacking`), **Worker Sorting Matrix PDF** (using `User.veggieDisplayName` / `nickname`), and blank **Customer Order Form PDF**.
 * Customers can place and review orders directly through the mobile-friendly **Customer Network Portal** (see [Veggie Orders & Customer Portal Guide](doc/VEGGIE_ORDERS.md)).
 
 #### 7. Transactions Tab (`F7`)
@@ -212,8 +214,9 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * **Non-Purchase Storno:** 1-click reversal of admin deposits and withdrawals.
 
 #### 8. Settings Tab (`F8`)
-* **Admin & Buyer Security:** Update the master admin password and the dynamic **Buyer Portal** login name (`buyerLoginName`, reserved against user names/nicknames) & password (`buyerPasswordHash`) with validation and confirmation prompts.
-* **Veggie Orders Schedule & Defaults:** Configure automated weekly round opening (`veggieAutoOpenEnabled`, day of week, local time) and default Buyer/Transport fees.
+* **Admin & Supplier Security:** Update the master admin password and the dynamic **Supplier Portal** login name (`buyerLoginName`, defaulting to `"Supplier"`, reserved against user names/nicknames) & password (`buyerPasswordHash`) with validation and confirmation prompts.
+* **Veggie Orders Schedule & Defaults:** Configure automated weekly round opening (`veggieAutoOpenEnabled`, day of week, local time) and default Supplier/Transport fees.
+* **Scale (Prix 3 Plus Serial):** Enable and configure a local **Toledo Prix 3 Plus** serial/USB scale (port selection, baud rate, and live stability test readout; see [Scale Setup Guide](doc/SCALE_SETUP.md)).
 * **Pricing & Currency Exchange Rates:**
   * Configure Global Markup %, USD exchange rate, and EUR exchange rate.
   * **Dynamic Exchange Rates API:** Toggle automatic rates update on startup, or click **Fetch Latest Rates** for immediate live conversion rate updates.
@@ -234,9 +237,9 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 
 ---
 
-## 🌐 Remote Web Admin Console, Customer Portal & Buyer Portal (Kotlin/Wasm)
+## 🌐 Remote Web Admin Console, Customer Portal & Supplier Portal (Kotlin/Wasm)
 
-The desktop application includes an integrated **Ktor Netty Web Server** serving a **Compose Multiplatform for Web (Kotlin/Wasm)** Single-Page Application for administrators, customers, and market buyers:
+The desktop application includes an integrated **Ktor Netty Web Server** serving a **Compose Multiplatform for Web (Kotlin/Wasm)** Single-Page Application for administrators, customers, and produce suppliers:
 
 * **Automatic Binding:** Starts on `http://0.0.0.0:8080` (falls back to `8081` if busy) when the desktop kiosk launches.
 * **LAN Accessibility:** Any device (phone, tablet, PC) on the same local network can access the admin or customer portal via browser.
@@ -250,9 +253,9 @@ The desktop application includes an integrated **Ktor Netty Web Server** serving
   * Deferred script loading for faster initial paint.
 * **Real-time Synchronization:** Built-in **Server-Sent Events (SSE)** endpoints (`/api/admin/events`, `/api/customer/events`, and `/api/buyer/events`) notify connected web clients whenever database changes occur on the kiosk or another client.
 
-### 📱 Customer Network Portal & Buyer Portal (PWA)
+### 📱 Customer Network Portal & Supplier Portal (PWA)
 * **Veggie Ordering & Favorites:** Browse active produce items, toggle personal favorites, place or update orders during `OPEN` rounds, and inspect past round history.
-* **Buyer Portal (Market Run):** Optional password-protected role (`buyerPasswordHash`) allowing a market buyer to download the Buyer Shopping List PDF for a `CLOSED` round and save draft market prices/operation fees directly into the Admin Settlement Matrix via live SSE sync.
+* **Supplier Portal (Market Run):** Optional password-protected role (`buyerPasswordHash`) allowing a supplier to download the Supplier Shopping List PDF for a `CLOSED` round and save draft market prices/operation fees directly into the Admin Settlement Matrix via live SSE sync.
 * **Account & Statements:** View live prepaid balance (with low/negative balance warning banners), paginated transaction history, and export A4 PDF account statements directly from the browser.
 * **Self-Service Settings & Notes:** Update personal nickname, PIN, language, secondary currency, and avatar, or submit product suggestions/notes to admins.
 * **Mobile UX:** Responsive layout with mobile keyboard/viewport handling to prevent horizontal viewport scrolling on iOS and Android browsers.
@@ -316,7 +319,8 @@ Detailed architecture specifications, configuration guides, and data formats are
 | Document | Description |
 | :--- | :--- |
 | [📐 Domain Models & Lifecycle Rules](doc/DOMAIN_MODELS.md) | Database entities, state transitions, barcode encoding, balance calculations, and immutability invariants. |
-| [🥬 Veggie Orders, Customer & Buyer Portals](doc/VEGGIE_ORDERS.md) | Weekly produce ordering rounds, auto-open scheduling, Largest Remainder settlement math, PDFs, Customer Network Portal (PWA), and Buyer Portal. |
+| [🥬 Veggie Orders, Customer & Supplier Portals](doc/VEGGIE_ORDERS.md) | Weekly produce ordering rounds, auto-open scheduling, Largest Remainder settlement math, PDFs, Customer Network Portal (PWA), and Supplier Portal. |
+| [⚖️ Scale Setup Guide](doc/SCALE_SETUP.md) | Toledo Prix 3 Plus scale configuration, serial/USB connection, POS auto-fill, and Veggie Settlement Matrix `F10` weight capture. |
 | [☁️ OneDrive Setup Guide](doc/ONEDRIVE_SETUP.md) | Azure App Registration, OAuth2 PKCE configuration, MS Graph permissions, and automated routine setup. |
 | [💾 Storage Locations & Diagnostics](doc/STORAGE_LOCATIONS.md) | SQLite database paths, WAL mode, rolling log specifications, startup safety snapshots, and disaster recovery. |
 | [📊 CSV Import & Export Specification](doc/CSV_IMPORT_EXPORT.md) | CSV formats for products, users, veggie products/orders, transactions, and billing lists, on-demand exports, schema validation, and balance audits. |

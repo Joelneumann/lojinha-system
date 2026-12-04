@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,7 @@ import de.joelneumann.lojinha.domain.model.*
 import de.joelneumann.lojinha.domain.service.VeggieSettlementCalculator
 import de.joelneumann.lojinha.ui.components.admin.AdminBadgeType
 import de.joelneumann.lojinha.ui.components.admin.AdminStatusBadge
+import de.joelneumann.lojinha.ui.components.admin.veggie.shouldHighlightMissingPrice
 import de.joelneumann.lojinha.ui.components.general.ConfirmationDialog
 import de.joelneumann.lojinha.ui.components.veggie.VeggieProductImage
 import de.joelneumann.lojinha.ui.i18n.I18n
@@ -581,6 +583,7 @@ fun BuyerVeggiePortalScreen(
                             items(filteredItems, key = { it.productId }) { item ->
                                 BuyerProductPriceCard(
                                     item = item,
+                                    roundStatus = activeRound?.status,
                                     unitPriceInput = marketPrices[item.productId].orEmpty(),
                                     totalSpentInput = totalSpent[item.productId].orEmpty(),
                                     onUnitPriceChange = { viewModel.updateMarketUnitPrice(item.productId, it) },
@@ -677,6 +680,7 @@ fun BuyerVeggiePortalScreen(
 @Composable
 private fun BuyerProductPriceCard(
     item: BuyerVeggieProductRowDto,
+    roundStatus: VeggieRoundStatus?,
     unitPriceInput: String,
     totalSpentInput: String,
     onUnitPriceChange: (String) -> Unit,
@@ -687,6 +691,13 @@ private fun BuyerProductPriceCard(
     val strings = I18n.current
     val currentLanguage = LanguageManager.currentLanguage
     val decimalSep = Formatting.decimalSeparator(currentLanguage)
+    val highlightZeroPrice = remember(roundStatus, unitPriceInput, totalSpentInput) {
+        shouldHighlightMissingPrice(
+            roundStatus = roundStatus,
+            marketPriceInput = unitPriceInput,
+            totalSpentInput = totalSpentInput
+        )
+    }
     val orderedFormatted = remember(item.totalOrderedScaled, item.allowDecimals, decimalSep) {
         VeggieQuantityScaling.formatScaledQuantity(item.totalOrderedScaled, item.allowDecimals, decimalSep)
     }
@@ -760,6 +771,7 @@ private fun BuyerProductPriceCard(
                             onValueChange = onUnitPriceChange,
                             onSubmit = onSubmit,
                             prefix = "R$",
+                            isWarningHighlighted = highlightZeroPrice,
                             modifier = Modifier.weight(1f)
                         )
                         BuyerAmountTextField(
@@ -768,6 +780,7 @@ private fun BuyerProductPriceCard(
                             onValueChange = onTotalSpentChange,
                             onSubmit = onSubmit,
                             prefix = "R$",
+                            isWarningHighlighted = highlightZeroPrice,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -807,6 +820,7 @@ private fun BuyerProductPriceCard(
                         onValueChange = onUnitPriceChange,
                         onSubmit = onSubmit,
                         prefix = "R$",
+                        isWarningHighlighted = highlightZeroPrice,
                         modifier = Modifier.weight(1f)
                     )
                     BuyerAmountTextField(
@@ -815,6 +829,7 @@ private fun BuyerProductPriceCard(
                         onValueChange = onTotalSpentChange,
                         onSubmit = onSubmit,
                         prefix = "R$",
+                        isWarningHighlighted = highlightZeroPrice,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -889,6 +904,7 @@ private fun BuyerAmountTextField(
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
     prefix: String,
+    isWarningHighlighted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val focusState = rememberSelectAllOnFocusState()
@@ -935,6 +951,17 @@ private fun BuyerAmountTextField(
             onDone = { onSubmit() }
         ),
         shape = RoundedCornerShape(10.dp),
+        colors = if (isWarningHighlighted) {
+            val warningTint = lerp(SurfaceWhite, ColorWarningAmber, 0.08f)
+            OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = AccentNavy,
+                unfocusedBorderColor = ColorWarningAmber,
+                focusedContainerColor = warningTint,
+                unfocusedContainerColor = warningTint
+            )
+        } else {
+            OutlinedTextFieldDefaults.colors()
+        },
         modifier = modifier
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type == KeyEventType.KeyDown &&

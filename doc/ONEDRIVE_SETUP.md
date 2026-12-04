@@ -71,7 +71,7 @@ If you did not add the redirect URI in Step 1:
 
 1. Launch Lojinha on your desktop terminal.
 2. Click **Admin Login** on the Main Screen and enter your admin password (default: `admin`).
-3. Navigate to the **Settings** tab (or press `F5`).
+3. Navigate to the **Settings** tab (or press `F8`).
 4. Scroll to the **Microsoft OneDrive Integration** section.
 5. Paste your copied **Application (client) ID** into the **Azure Application (Client) ID** field.
 6. Click **Connect OneDrive**:

@@ -96,7 +96,7 @@ object CsvExportFormatter {
 
     fun formatUsersCsv(users: List<User>): String {
         val lines = mutableListOf(
-            "id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk"
+            "id;name;nickname;balance;language;secondaryCurrency;pin;userBarcode;userBarcodeNumber;isActive;isDeleted;avatarType;avatarEmoji;avatarColor;requirePinOnKiosk;barcodeBypassPin;separateBuyerPdfPacking"
         )
         users.filter { !it.isDeleted }.forEach { u ->
             val hashedPin = u.pin?.let {
@@ -118,7 +118,9 @@ object CsvExportFormatter {
                     escapeCsv(u.avatar.type.name),
                     escapeCsv(u.avatar.emoji),
                     escapeCsv(u.avatar.colorHex),
-                    u.requirePinOnKiosk.toString()
+                    u.requirePinOnKiosk.toString(),
+                    u.barcodeBypassPin.toString(),
+                    u.separateBuyerPdfPacking.toString()
                 ).joinToString(CSV_DELIMITER)
             )
         }
@@ -175,7 +177,7 @@ object CsvExportFormatter {
     ): String {
         val veggieUnitsById = unitTypes.associateBy { it.id }
         val lines = mutableListOf(
-            "id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;isActive;isDeleted;deliveryUnitTypeId"
+            "id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;separateBuyerPdfPacking;isActive;isDeleted;deliveryUnitTypeId"
         )
         products.filter { !it.isDeleted }.forEach { vp ->
             val unit = veggieUnitsById[vp.unitTypeId]
@@ -190,6 +192,7 @@ object CsvExportFormatter {
                     (unit?.allowDecimals ?: false).toString(),
                     escapeCsv(vp.imageFileName ?: ""),
                     vp.excludeFromBuyerPdf.toString(),
+                    vp.separateBuyerPdfPacking.toString(),
                     vp.isActive.toString(),
                     vp.isDeleted.toString(),
                     escapeCsv(vp.deliveryUnitTypeId ?: "")
