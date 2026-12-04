@@ -1125,6 +1125,8 @@ interface AppStrings {
     val diningHallMasterItemEstPriceLabel: String
     fun diningHallDeleteSelectedBtn(count: Int): String
     fun diningHallDeleteSelectedMsg(count: Int): String
+    val shoppingListDeleteDiningHallTitle: String
+    fun shoppingListDeleteDiningHallMsg(itemName: String): String
 }
 
 

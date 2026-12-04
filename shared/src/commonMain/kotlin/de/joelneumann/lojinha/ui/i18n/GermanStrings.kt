@@ -1174,6 +1174,9 @@ object GermanStrings : AppStrings {
     override val diningHallMasterItemEstPriceLabel = "Geschätzter Preis (R$)"
     override fun diningHallDeleteSelectedBtn(count: Int) = "Ausgewählte ($count) löschen"
     override fun diningHallDeleteSelectedMsg(count: Int) = "Möchten Sie die $count ausgewählten Einträge aus der Einkaufsliste löschen?"
+    override val shoppingListDeleteDiningHallTitle = "DiningHall-Eintrag löschen"
+    override fun shoppingListDeleteDiningHallMsg(itemName: String) =
+        "Möchten Sie \"$itemName\" wirklich aus der DiningHall-Einkaufsliste löschen?"
 }
 
 

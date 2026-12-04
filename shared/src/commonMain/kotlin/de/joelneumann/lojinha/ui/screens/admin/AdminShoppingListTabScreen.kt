@@ -100,12 +100,14 @@ fun AdminShoppingListTabScreen(
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteDiningHallItem by remember { mutableStateOf<ShoppingListItem?>(null) }
 
     // Drag-and-drop state
     var draggedItemId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableStateOf(0f) }
     var expectedLazyIndexAfterSwap by remember { mutableStateOf<Int?>(null) }
     val currentItemsState by rememberUpdatedState(items)
+    val currentFilteredItemsState by rememberUpdatedState(filteredItems)
 
     val trySwapDraggedItem: (String) -> Unit = { activeId ->
         val visibleItems = listState.layoutInfo.visibleItemsInfo.filter { it.key != "top-anchor" }
@@ -178,7 +180,7 @@ fun AdminShoppingListTabScreen(
 
     LaunchedEffect(onRegisterPageScroller, showClearAllConfirm, showExportApprovalDialog, errorMessage) {
         onRegisterPageScroller?.invoke { isDown ->
-            if (!showClearAllConfirm && !showExportApprovalDialog && errorMessage == null) {
+            if (!showClearAllConfirm && !showExportApprovalDialog && pendingDeleteDiningHallItem == null && errorMessage == null) {
                 coroutineScope.launch {
                     if (isDown) listState.pageDown() else listState.pageUp()
                 }
@@ -354,10 +356,11 @@ fun AdminShoppingListTabScreen(
                     filterOptions.forEach { (option, label, activeColor) ->
                         val selected = sourceFilter == option
                         Surface(
+                            onClick = { viewModel.setSourceFilter(option) },
                             color = if (selected) activeColor else SurfaceWhite,
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, if (selected) activeColor else DividerBorder),
-                            modifier = Modifier.clickable { viewModel.setSourceFilter(option) }
+                            modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
                         ) {
                             Text(
                                 text = label,
@@ -622,17 +625,16 @@ fun AdminShoppingListTabScreen(
                     items.associate { it.id to FocusRequester() }
                 }
                 val focusQuantityAt: (Int) -> Unit = { targetIndex ->
-                    if (targetIndex in currentItemsState.indices) {
-                        val targetId = currentItemsState[targetIndex].id
+                    val list = currentFilteredItemsState
+                    if (targetIndex in list.indices) {
+                        val targetId = list[targetIndex].id
                         val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.key == targetId }
-                        if (isVisible) {
-                            try { qtyFocusRequesters[targetId]?.requestFocus() } catch (_: Exception) {}
-                        } else {
-                            coroutineScope.launch {
+                        coroutineScope.launch {
+                            if (!isVisible) {
                                 listState.scrollToItem(targetIndex + 1)
                                 yield()
-                                qtyFocusRequesters[targetId]?.safeRequestFocus()
                             }
+                            qtyFocusRequesters[targetId]?.safeRequestFocus()
                         }
                     }
                 }
@@ -665,7 +667,7 @@ fun AdminShoppingListTabScreen(
                             onFocusOwnQty = { focusQuantityAt(index) },
                             onTabQuantity = { reverse ->
                                 val targetIndex = if (reverse) index - 1 else index + 1
-                                if (targetIndex in currentItemsState.indices) {
+                                if (targetIndex in currentFilteredItemsState.indices) {
                                     focusQuantityAt(targetIndex)
                                 } else {
                                     focusManager.clearFocus()
@@ -713,7 +715,11 @@ fun AdminShoppingListTabScreen(
                             },
                             onDeleteItem = {
                                 focusManager.clearFocus()
-                                viewModel.deleteItem(item.id)
+                                if (item.source == ShoppingListSource.DINING_HALL) {
+                                    pendingDeleteDiningHallItem = item
+                                } else {
+                                    viewModel.deleteItem(item.id)
+                                }
                             }
                         )
                     }
@@ -741,6 +747,21 @@ fun AdminShoppingListTabScreen(
             onConfirm = {
                 showClearAllConfirm = false
                 viewModel.clearAllItems()
+            },
+            confirmButtonColor = ColorDangerCrimson
+        )
+    }
+
+    pendingDeleteDiningHallItem?.let { itemToDelete ->
+        ConfirmationDialog(
+            title = strings.shoppingListDeleteDiningHallTitle,
+            message = strings.shoppingListDeleteDiningHallMsg(itemToDelete.name),
+            confirmText = strings.delete,
+            cancelText = strings.cancel,
+            onDismiss = { pendingDeleteDiningHallItem = null },
+            onConfirm = {
+                pendingDeleteDiningHallItem = null
+                viewModel.deleteItem(itemToDelete.id)
             },
             confirmButtonColor = ColorDangerCrimson
         )
@@ -1135,18 +1156,29 @@ private fun ShoppingListRowCard(
 
     val nameWithCategoryBox: @Composable (Modifier) -> Unit = { mod ->
         val cat = item.category?.trim()?.takeIf { it.isNotBlank() }
-        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            nameBox(Modifier.fillMaxWidth())
+        Row(
+            modifier = mod,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            nameBox(Modifier.weight(1f))
             if (cat != null) {
-                Text(
-                    text = cat,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextSecondaryMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
+                Surface(
+                    color = SurfaceContainerLight,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, DividerBorder),
+                    modifier = Modifier.widthIn(max = 140.dp)
+                ) {
+                    Text(
+                        text = cat,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextSecondaryMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
     }
@@ -1387,12 +1419,14 @@ private fun InlineSelectAllTextField(
                         }
                         Key.Tab -> {
                             selectAllPending = false
+                            suppressNextBlurCommit = true
                             onCommit(false)
                             onTabNavigate(event.isShiftPressed)
                             true
                         }
                         Key.Enter, Key.NumPadEnter -> {
                             selectAllPending = false
+                            suppressNextBlurCommit = true
                             onEnterAction()
                             true
                         }
