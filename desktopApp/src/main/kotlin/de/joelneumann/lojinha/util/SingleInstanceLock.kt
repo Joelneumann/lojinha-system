@@ -29,6 +29,34 @@ object SingleInstanceLock {
     @Volatile
     private var shutdownHookRegistered = false
 
+    @Volatile
+    private var shutdownCleanup: (() -> Unit)? = null
+
+    /**
+     * Registers a cleanup callback (such as stopping the server and closing/checkpointing the database)
+     * to run inside the JVM shutdown hook *before* the single-instance OS lock is released.
+     */
+    fun registerShutdownCleanup(action: () -> Unit) {
+        shutdownCleanup = action
+    }
+
+    /**
+     * Clears any registered shutdown cleanup callback (e.g., after normal UI teardown completes).
+     */
+    fun clearShutdownCleanup() {
+        shutdownCleanup = null
+    }
+
+    internal fun executeShutdownHook() {
+        try {
+            shutdownCleanup?.invoke()
+        } catch (e: Exception) {
+            AppLogger.warn(TAG, "Error during pre-lock-release shutdown cleanup: ${e.message}", e)
+        } finally {
+            release()
+        }
+    }
+
     /**
      * Attempts to acquire an exclusive OS-level lock on the application's lock file.
      *
@@ -60,7 +88,7 @@ object SingleInstanceLock {
                     if (!shutdownHookRegistered) {
                         try {
                             Runtime.getRuntime().addShutdownHook(Thread({
-                                release()
+                                executeShutdownHook()
                             }, "SingleInstanceLock-ShutdownHook"))
                             shutdownHookRegistered = true
                         } catch (_: Exception) {
@@ -89,11 +117,14 @@ object SingleInstanceLock {
      */
     fun release() {
         synchronized(this) {
+            val hadLock = fileLock != null || fileChannel != null || randomAccessFile != null
             closeQuietly(fileLock, fileChannel, randomAccessFile)
             fileLock = null
             fileChannel = null
             randomAccessFile = null
-            AppLogger.info(TAG, "Single-instance lock released.")
+            if (hadLock) {
+                AppLogger.info(TAG, "Single-instance lock released.")
+            }
         }
     }
 

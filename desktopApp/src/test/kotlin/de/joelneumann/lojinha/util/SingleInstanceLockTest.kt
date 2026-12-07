@@ -24,6 +24,7 @@ class SingleInstanceLockTest {
 
     @After
     fun tearDown() {
+        SingleInstanceLock.clearShutdownCleanup()
         SingleInstanceLock.release()
         if (tempLockFile.exists()) {
             tempLockFile.delete()
@@ -73,5 +74,35 @@ class SingleInstanceLockTest {
 
         val secondAcquire = SingleInstanceLock.acquire(tempLockFile)
         assertTrue("Re-acquiring after release must succeed", secondAcquire)
+    }
+
+    @Test
+    fun testShutdownCleanupRunsBeforeLockIsReleased() {
+        assertTrue(SingleInstanceLock.acquire(tempLockFile))
+        var wasStillLockedDuringCleanup = false
+        var cleanupCalled = false
+
+        SingleInstanceLock.registerShutdownCleanup {
+            cleanupCalled = true
+            wasStillLockedDuringCleanup = SingleInstanceLock.isLocked()
+        }
+
+        SingleInstanceLock.executeShutdownHook()
+
+        assertTrue("Shutdown cleanup callback must be invoked", cleanupCalled)
+        assertTrue("Lock must still be held while DB/server cleanup runs", wasStillLockedDuringCleanup)
+        assertFalse("Lock must be released after shutdown hook finishes", SingleInstanceLock.isLocked())
+    }
+
+    @Test
+    fun testShutdownHookStillReleasesLockIfCleanupThrows() {
+        assertTrue(SingleInstanceLock.acquire(tempLockFile))
+        SingleInstanceLock.registerShutdownCleanup {
+            error("simulated cleanup failure")
+        }
+
+        SingleInstanceLock.executeShutdownHook()
+
+        assertFalse("Lock must still be released even if cleanup throws", SingleInstanceLock.isLocked())
     }
 }

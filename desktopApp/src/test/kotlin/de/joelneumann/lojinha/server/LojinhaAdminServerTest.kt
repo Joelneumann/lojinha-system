@@ -598,6 +598,42 @@ class LojinhaAdminServerTest {
             .build()
         val adminLockedRes = client.send(adminFromOtherIpReq, HttpResponse.BodyHandlers.ofString())
         assertEquals(429, adminLockedRes.statusCode())
+
+        // A DIFFERENT user behind the SAME shared NAT IP (1.2.3.4) must NOT be locked out after 5 Admin failures!
+        val aliceFromSameNatIpReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", "1.2.3.4")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        val aliceSameIpRes = client.send(aliceFromSameNatIpReq, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, aliceSameIpRes.statusCode())
+    }
+
+    @Test
+    fun testSharedNatIpStillLocksAfterBurstPasswordSprayAcrossAccounts() {
+        val sprayIp = "10.20.30.40"
+        // 25 failed attempts across distinct identifiers from the same IP should trigger the IP-level lockout
+        repeat(25) { idx ->
+            val req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:$testPort/api/login"))
+                .header("Content-Type", "application/json")
+                .header("CF-Connecting-IP", sprayIp)
+                .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"SprayUser$idx","password":"bad"}"""))
+                .build()
+            val res = client.send(req, HttpResponse.BodyHandlers.ofString())
+            assertEquals(401, res.statusCode())
+        }
+
+        // 26th attempt from the spraying IP even on a valid user must be rate-limited (429)
+        val blockedReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        val blockedRes = client.send(blockedReq, HttpResponse.BodyHandlers.ofString())
+        assertEquals(429, blockedRes.statusCode())
     }
 
     private fun extractCookie(res: HttpResponse<*>, cookieName: String): String {

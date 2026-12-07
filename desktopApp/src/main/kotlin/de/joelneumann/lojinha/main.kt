@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -102,7 +103,33 @@ fun main() {
             port = 8080
         )
 
+        val shutdownInvoked = remember { AtomicBoolean(false) }
+        val shutdownServicesOnce = remember {
+            {
+                if (shutdownInvoked.compareAndSet(false, true)) {
+                    try {
+                        veggieAutoScheduler.stopScheduler()
+                        backgroundScope.cancel()
+                    } catch (e: Exception) {
+                        AppLogger.warn("Main", "Error stopping veggie auto-open scheduler: ${e.message}", e)
+                    }
+                    try {
+                        adminServer.stop()
+                    } catch (e: Exception) {
+                        AppLogger.warn("Main", "Error stopping admin server: ${e.message}", e)
+                    }
+                    try {
+                        database.close()
+                        AppLogger.info("Main", "AppDatabase closed and WAL checkpointed successfully.")
+                    } catch (e: Exception) {
+                        AppLogger.warn("Main", "Error closing database: ${e.message}", e)
+                    }
+                }
+            }
+        }
+
         DisposableEffect(Unit) {
+            SingleInstanceLock.registerShutdownCleanup { shutdownServicesOnce() }
             try {
                 adminServer.start()
             } catch (e: Exception) {
@@ -114,23 +141,8 @@ fun main() {
                 AppLogger.warn("Main", "Failed to start veggie auto-open scheduler: ${e.message}", e)
             }
             onDispose {
-                try {
-                    veggieAutoScheduler.stopScheduler()
-                    backgroundScope.cancel()
-                } catch (e: Exception) {
-                    AppLogger.warn("Main", "Error stopping veggie auto-open scheduler: ${e.message}", e)
-                }
-                try {
-                    adminServer.stop()
-                } catch (e: Exception) {
-                    AppLogger.warn("Main", "Error stopping admin server: ${e.message}", e)
-                }
-                try {
-                    database.close()
-                    AppLogger.info("Main", "AppDatabase closed and WAL checkpointed successfully.")
-                } catch (e: Exception) {
-                    AppLogger.warn("Main", "Error closing database: ${e.message}", e)
-                }
+                shutdownServicesOnce()
+                SingleInstanceLock.clearShutdownCleanup()
                 try {
                     SingleInstanceLock.release()
                 } catch (e: Exception) {

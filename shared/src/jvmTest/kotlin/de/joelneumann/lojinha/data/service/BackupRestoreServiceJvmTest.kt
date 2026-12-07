@@ -2007,5 +2007,24 @@ class BackupRestoreServiceJvmTest {
         assertTrue(exportedProductsCsv.contains("separateBuyerPdfPacking"))
         assertTrue(exportedProductsCsv.lines().any { it.startsWith("vp-sep;") && it.contains(";false;true;true;false;") })
     }
+
+    @Test
+    fun testPerformCsvBackup_overwriteLatestReplacesCleanlyWithoutLeftoverTmpDirs() = runTest {
+        val destDir = File(tempDir, "csv_overwrite_test").apply { mkdirs() }
+        val firstFolder = service.performCsvBackup(destDir, BackupWriteMode.OVERWRITE_LATEST)
+        assertEquals("lojinha_csv_export_latest", firstFolder.name)
+        assertTrue(File(firstFolder, "users.csv").exists())
+
+        // Simulate an existing file inside latest export folder before second overwrite
+        val staleFile = File(firstFolder, "stale_temp.txt").apply { writeText("stale") }
+        assertTrue(staleFile.exists())
+
+        val secondFolder = service.performCsvBackup(destDir, BackupWriteMode.OVERWRITE_LATEST)
+        assertEquals(firstFolder.absolutePath, secondFolder.absolutePath)
+        assertTrue(File(secondFolder, "users.csv").exists())
+        assertFalse(staleFile.exists(), "Old files inside latest export folder should be replaced")
+        val tmpDirs = destDir.listFiles { f -> f.name.contains(".tmp") }.orEmpty()
+        assertTrue(tmpDirs.isEmpty(), "No temporary CSV staging directories should remain")
+    }
 }
 

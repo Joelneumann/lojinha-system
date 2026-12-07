@@ -25,11 +25,14 @@ class AutoBackupScheduler(
 ) {
     companion object {
         private const val TAG = "AutoBackupScheduler"
+        internal const val LIVE_BACKUP_INFO_LOG_INTERVAL_MS = 60 * 60_000L // Max 1 INFO line per hour per live routine
     }
 
     private var schedulerJob: Job? = null
     private val executionMutex = Mutex()
     private val failureCooldownMap = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val lastLiveSuccessLogMap = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    internal var clockMs: () -> Long = System::currentTimeMillis
 
     fun startScheduler() {
         schedulerJob?.cancel()
@@ -117,22 +120,15 @@ class AutoBackupScheduler(
         val activeRoutines = backupRepository.getAllBackups().filter {
             it.isEnabled && it.scheduleConfig is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
         }
-        val now = System.currentTimeMillis()
+        val now = clockMs()
 
         for (routine in activeRoutines) {
             try {
                 val nextRetry = failureCooldownMap[routine.id] ?: 0L
                 if (now < nextRetry) continue
+                if (!ensureLocalDirectoryReady(routine)) continue
 
-                if (routine.type == BackupType.LOCAL) {
-                    if (routine.backupLocationPath.isBlank()) continue
-                    val dir = File(routine.backupLocationPath)
-                    if (!dir.exists()) {
-                        dir.mkdirs()
-                    }
-                    if (!dir.exists() || !dir.isDirectory) continue
-                }
-                executeRoutine(routine)
+                executeRoutineFromScheduler(routine)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.error(TAG, "Real-time data change routine '${routine.name}' failed: ${e.message}", e)
@@ -144,46 +140,69 @@ class AutoBackupScheduler(
         val activeRoutines = backupRepository.getAllBackups().filter {
             it.isEnabled && it.scheduleConfig !is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
         }
-        val now = System.currentTimeMillis()
+        val now = clockMs()
 
         for (routine in activeRoutines) {
             try {
                 val nextRetry = failureCooldownMap[routine.id] ?: 0L
                 if (now < nextRetry) continue
-
-                if (routine.type == BackupType.LOCAL) {
-                    if (routine.backupLocationPath.isBlank()) continue
-                    val dir = File(routine.backupLocationPath)
-                    if (!dir.exists()) {
-                        dir.mkdirs()
-                    }
-                    if (!dir.exists() || !dir.isDirectory) continue
-                }
+                if (!ensureLocalDirectoryReady(routine)) continue
 
                 val nextDue = routine.calculateNextDueTimestamp()
                 if (now >= nextDue) {
-                    executeRoutine(routine)
+                    executeRoutineFromScheduler(routine)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                e.printStackTrace()
+                AppLogger.error(TAG, "Scheduled backup routine '${routine.name}' evaluation failed: ${e.message}", e)
             }
         }
+    }
+
+    private fun ensureLocalDirectoryReady(routine: BackupRoutine): Boolean {
+        if (routine.type != BackupType.LOCAL) return true
+        if (routine.backupLocationPath.isBlank()) return false
+        val dir = File(routine.backupLocationPath)
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir.exists() && dir.isDirectory
+    }
+
+    private suspend fun executeRoutineFromScheduler(routine: BackupRoutine) {
+        try {
+            executeRoutine(routine)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Error is already logged and cooldown applied inside executeRoutine()
+        }
+    }
+
+    internal fun shouldLogCompletionInfo(
+        routine: BackupRoutine,
+        hadPriorFailure: Boolean,
+        now: Long
+    ): Boolean {
+        val isLive = routine.scheduleConfig is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
+        if (!isLive || hadPriorFailure) return true
+        val lastLogged = lastLiveSuccessLogMap[routine.id] ?: 0L
+        return now - lastLogged >= LIVE_BACKUP_INFO_LOG_INTERVAL_MS
     }
 
     suspend fun executeRoutine(routine: BackupRoutine) = executionMutex.withLock {
         if (routine.writeMode == BackupWriteMode.OVERWRITE_LATEST && backupRestoreService.isDatabaseEmpty()) {
             AppLogger.info(TAG, "Skipping OVERWRITE_LATEST backup for routine '${routine.name}' because database is empty.")
-            failureCooldownMap[routine.id] = System.currentTimeMillis() + 60 * 60_000L
+            failureCooldownMap[routine.id] = clockMs() + 60 * 60_000L
             return@withLock
         }
 
         var isTempFolder = false
         var tempFolderToDelete: File? = null
         try {
+            val now = clockMs()
             var targetDir = File(routine.backupLocationPath)
             if (routine.type == BackupType.ONEDRIVE) {
-                targetDir = File(System.getProperty("java.io.tmpdir"), "lojinha_onedrive_temp_${System.currentTimeMillis()}").apply { mkdirs() }
+                targetDir = File(System.getProperty("java.io.tmpdir"), "lojinha_onedrive_temp_$now").apply { mkdirs() }
                 isTempFolder = true
                 tempFolderToDelete = targetDir
             } else {
@@ -202,17 +221,30 @@ class AutoBackupScheduler(
                 uploadToOneDriveIfConfigured(routine, generatedFiles)
             }
 
+            val completedAt = clockMs()
             // Re-fetch current routine to ensure it wasn't deleted or modified during slow backup upload
             val currentRoutine = backupRepository.getAllBackups().find { it.id == routine.id }
             if (currentRoutine != null) {
-                val updated = currentRoutine.copy(lastBackupTimestamp = System.currentTimeMillis())
+                val updated = currentRoutine.copy(lastBackupTimestamp = completedAt)
                 backupRepository.saveBackupRoutine(updated)
             }
-            failureCooldownMap.remove(routine.id)
+            val hadPriorFailure = failureCooldownMap.remove(routine.id) != null
+            if (shouldLogCompletionInfo(routine, hadPriorFailure, completedAt)) {
+                lastLiveSuccessLogMap[routine.id] = completedAt
+                val kind = if (routine.scheduleConfig is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange) {
+                    "Live"
+                } else {
+                    "Scheduled"
+                }
+                AppLogger.info(
+                    TAG,
+                    "$kind backup '${routine.name}' (${routine.type.name}) completed (${generatedFiles.size} output(s))."
+                )
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.error(TAG, "Routine backup '${routine.name}' failed: ${e.message}", e)
-            failureCooldownMap[routine.id] = System.currentTimeMillis() + 15 * 60_000L
+            failureCooldownMap[routine.id] = clockMs() + 15 * 60_000L
             throw e
         } finally {
             if (isTempFolder && tempFolderToDelete != null) {
