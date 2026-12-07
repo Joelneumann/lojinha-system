@@ -206,7 +206,7 @@ class BuyerVeggieViewModel(
                 _roundState.value = newState
                 if (newState.round?.status == VeggieRoundStatus.CLOSED) {
                     _selectedPendingRoundId.value = newState.round.id
-                } else if (newState.pendingClosedRounds.isEmpty()) {
+                } else {
                     _selectedPendingRoundId.value = null
                 }
                 if (_isErrorFeedback.value && _feedbackMessage.value != null && previousRound == null) {

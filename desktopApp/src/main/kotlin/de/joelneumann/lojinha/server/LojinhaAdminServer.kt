@@ -2285,11 +2285,9 @@ class LojinhaAdminServer(
                             .sortedByDescending { it.closedAt ?: it.openedAt }
                         val sanitizedPendingRounds = pendingClosedRounds.map(::sanitizeBuyerRound)
                         val requestedRoundId = call.request.queryParameters["roundId"]?.takeIf { it.isNotBlank() }
-                        val selectedClosedRound = if (requestedRoundId != null) {
-                            pendingClosedRounds.find { it.id == requestedRoundId }
-                        } else {
-                            pendingClosedRounds.firstOrNull()
-                        }
+                        val selectedClosedRound = requestedRoundId?.let { id ->
+                            pendingClosedRounds.find { it.id == id }
+                        } ?: pendingClosedRounds.firstOrNull()
 
                         if (selectedClosedRound == null) {
                             val openRound = allRounds.firstOrNull { it.status == VeggieRoundStatus.OPEN }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BuyerVeggieViewModelTest {
@@ -240,5 +241,27 @@ class BuyerVeggieViewModelTest {
         assertEquals("r1", repo.lastRequestedRoundId)
         assertEquals("r1", vm.roundState.value?.round?.id)
         assertEquals("Carrots", vm.roundState.value?.items?.single()?.name)
+    }
+
+    @Test
+    fun loadStateClearsSelectedPendingRoundIdWhenServerReturnsNullRound() = runBlocking {
+        val round1 = VeggieOrderRound(id = "r1", openedAt = 1000L, closedAt = 1500L, status = VeggieRoundStatus.CLOSED)
+        val round2 = VeggieOrderRound(id = "r2", openedAt = 2000L, closedAt = 2500L, status = VeggieRoundStatus.CLOSED)
+        val initialState = BuyerVeggieRoundStateResponse(
+            round = round1,
+            pendingClosedRounds = listOf(round2, round1)
+        )
+        val staleRoundResponse = BuyerVeggieRoundStateResponse(
+            round = null,
+            pendingClosedRounds = listOf(round2)
+        )
+        val repo = FakeBuyerVeggieRepository(
+            currentState = initialState,
+            statesByRoundId = mapOf("r1" to initialState, "r2" to staleRoundResponse)
+        )
+        val vm = BuyerVeggieViewModel(repo, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+
+        vm.selectPendingRound("r2")
+        assertNull(vm.selectedPendingRoundId.value)
     }
 }

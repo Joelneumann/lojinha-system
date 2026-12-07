@@ -2676,6 +2676,21 @@ class LojinhaAdminServerTest {
                 HttpResponse.BodyHandlers.ofString()
             )
             assertEquals(200, draftRes.statusCode())
+
+            // When the requested roundId is no longer CLOSED (e.g. settled), /api/buyer/veggie/state
+            // falls back to the remaining CLOSED round instead of returning round = null.
+            val fallbackRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/state?roundId=nonexistent-or-settled"))
+                    .header("Cookie", buyerCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, fallbackRes.statusCode())
+            val fallbackState = testJson.decodeFromString<BuyerVeggieRoundStateResponse>(fallbackRes.body())
+            assertEquals(closedRound.id, fallbackState.round?.id)
+            assertEquals(1, fallbackState.pendingClosedRounds.size)
         } finally {
             isolatedServer.stop()
             Thread.sleep(200)

@@ -79,6 +79,7 @@ fun AdminVeggieTabScreen(
     val pagedSettledRounds by viewModel.pagedSettledRounds.collectAsState()
     val unsettledRounds by viewModel.unsettledRounds.collectAsState()
     val activeRound by viewModel.activeRound.collectAsState()
+    val openRoundEntries by viewModel.openRoundEntries.collectAsState()
     val scaleState = scaleService?.state?.collectAsState()?.value
 
     val editingPastRound by viewModel.editingPastRound.collectAsState()
@@ -106,6 +107,7 @@ fun AdminVeggieTabScreen(
 
     var pendingSubTab by remember { mutableStateOf<AdminVeggieSubTab?>(null) }
     var pendingSwitchRoundId by remember { mutableStateOf<String?>(null) }
+    var pendingOpenNewRound by remember { mutableStateOf(false) }
     var pendingBackFromHistoryEdit by remember { mutableStateOf(false) }
     var showDiscardConfirmDialog by remember { mutableStateOf(false) }
     var pendingPdfExport by remember { mutableStateOf<PendingPdfExport?>(null) }
@@ -315,7 +317,14 @@ fun AdminVeggieTabScreen(
                                     }
                                     if (!hasOpenRound) {
                                         Button(
-                                            onClick = { viewModel.openNewRound() },
+                                            onClick = {
+                                                if (hasUnsavedSettlementChanges) {
+                                                    pendingOpenNewRound = true
+                                                    showDiscardConfirmDialog = true
+                                                } else {
+                                                    viewModel.openNewRound()
+                                                }
+                                            },
                                             enabled = !isSaving,
                                             colors = ButtonDefaults.buttonColors(containerColor = ColorSuccessEmerald),
                                             shape = RoundedCornerShape(10.dp),
@@ -638,13 +647,8 @@ fun AdminVeggieTabScreen(
                     onSaveUnitType = viewModel::saveUnitType,
                     onDeleteUnitType = viewModel::deleteUnitType,
                     openRoundOrderCountForProduct = { productId ->
-                        val openRound = activeRound?.takeIf { it.status == VeggieRoundStatus.OPEN }
-                        if (openRound != null && selectedRound?.id == openRound.id) {
-                            selectedRoundEntries.count {
-                                it.veggieProductId == productId && it.orderedQuantityScaled > 0L
-                            }
-                        } else {
-                            0
+                        openRoundEntries.count {
+                            it.veggieProductId == productId && it.orderedQuantityScaled > 0L
                         }
                     },
                     isSavingProduct = isSaving,
@@ -835,8 +839,10 @@ fun AdminVeggieTabScreen(
                 } else if (pendingSwitchRoundId != null) {
                     val targetId = pendingSwitchRoundId!!
                     pendingSwitchRoundId = null
-                    viewModel.discardDraft()
-                    viewModel.selectUnsettledRound(targetId)
+                    viewModel.selectUnsettledRound(targetId, discardCurrentDraft = true)
+                } else if (pendingOpenNewRound) {
+                    pendingOpenNewRound = false
+                    viewModel.openNewRound(discardCurrentDraft = true)
                 } else if (pendingSubTab != null) {
                     val target = pendingSubTab!!
                     pendingSubTab = null
@@ -852,6 +858,7 @@ fun AdminVeggieTabScreen(
                 showDiscardConfirmDialog = false
                 pendingBackFromHistoryEdit = false
                 pendingSwitchRoundId = null
+                pendingOpenNewRound = false
                 pendingSubTab = null
             }
         )

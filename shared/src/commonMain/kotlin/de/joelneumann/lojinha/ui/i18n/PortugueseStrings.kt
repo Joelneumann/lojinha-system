@@ -894,6 +894,8 @@ object PortugueseStrings : AppStrings {
     override val confirmCloseRoundTitle = "Fechar Rodada de Pedidos?"
     override val confirmCloseRoundMsg = "Tem certeza de que deseja fechar esta rodada de verduras? Os clientes não poderão mais fazer ou alterar pedidos."
     override val reopenRoundBtn = "Reabrir Rodada"
+    override val errCouldNotCloseRound = "Não foi possível fechar a rodada"
+    override val errCouldNotReopenRound = "Não foi possível reabrir a rodada"
     override val veggieAwaitingSettlementBadge = "Aguardando Acerto"
     override val veggieReopenBlockedByOpenRound = "Outra rodada já está aberta. Feche-a antes de reabrir esta rodada."
     override val buyerPendingRoundsLabel = "Rodadas Pendentes (Ainda Não Cobradas · Editáveis)"

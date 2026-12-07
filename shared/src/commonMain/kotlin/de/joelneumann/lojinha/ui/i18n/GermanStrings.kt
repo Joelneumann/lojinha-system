@@ -894,6 +894,8 @@ object GermanStrings : AppStrings {
     override val confirmCloseRoundTitle = "Bestellrunde schließen?"
     override val confirmCloseRoundMsg = "Möchtest du diese Gemüse-Bestellrunde wirklich schließen? Kunden können dann keine Bestellungen mehr aufgeben oder ändern."
     override val reopenRoundBtn = "Runde wieder öffnen"
+    override val errCouldNotCloseRound = "Runde konnte nicht geschlossen werden"
+    override val errCouldNotReopenRound = "Runde konnte nicht wieder geöffnet werden"
     override val veggieAwaitingSettlementBadge = "Abrechnung ausstehend"
     override val veggieReopenBlockedByOpenRound = "Eine andere Runde ist derzeit geöffnet. Schließe sie zuerst, um diese Runde wieder zu öffnen."
     override val buyerPendingRoundsLabel = "Offene Runden (Noch nicht berechnet · Bearbeitbar)"
