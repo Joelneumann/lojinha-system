@@ -1273,4 +1273,91 @@ class AdminVeggieViewModelTest {
         assertTrue(successCalled)
         assertNull(vm.errorMessage.value)
     }
+
+    @Test
+    fun unsettledRoundsListsOpenFirstThenClosed_andSelectUnsettledRoundSwitchesActiveRound() = runTest {
+        val (veggieRepo, userRepo) = setupTestFixture()
+        val closedRound = VeggieOrderRound(
+            id = "round-closed-1",
+            openedAt = 500L,
+            closedAt = 800L,
+            status = VeggieRoundStatus.CLOSED
+        )
+        veggieRepo.rounds.add(closedRound)
+
+        val vm = AdminVeggieViewModel(veggieOrderRepository = veggieRepo, userRepository = userRepo, coroutineScope = this)
+        advanceUntilIdle()
+
+        assertEquals(2, vm.unsettledRounds.value.size)
+        assertEquals(VeggieRoundStatus.OPEN, vm.unsettledRounds.value[0].status)
+        assertEquals("round-closed-1", vm.unsettledRounds.value[1].id)
+        assertEquals(VeggieRoundStatus.OPEN, vm.activeRound.value?.status)
+
+        vm.selectUnsettledRound("round-closed-1")
+        advanceUntilIdle()
+
+        assertEquals("round-closed-1", vm.activeRound.value?.id)
+        assertEquals("round-closed-1", vm.selectedRound.value?.id)
+    }
+
+    @Test
+    fun toggleVeggieProductActive_cancelsOpenRoundOrders_evenWhenClosedRoundIsSelected() = runTest {
+        val (veggieRepo, userRepo) = setupTestFixture()
+        val openRound = veggieRepo.rounds.single { it.status == VeggieRoundStatus.OPEN }
+        val closedRound = VeggieOrderRound(
+            id = "round-closed-1",
+            openedAt = 500L,
+            closedAt = 800L,
+            status = VeggieRoundStatus.CLOSED
+        )
+        veggieRepo.rounds.add(closedRound)
+
+        val vm = AdminVeggieViewModel(veggieOrderRepository = veggieRepo, userRepository = userRepo, coroutineScope = this)
+        advanceUntilIdle()
+
+        assertEquals(1, vm.openRoundEntries.value.size)
+
+        vm.selectUnsettledRound(closedRound.id)
+        advanceUntilIdle()
+        assertEquals(closedRound.id, vm.selectedRound.value?.id)
+
+        val product = veggieRepo.products.single { it.id == "prod-1" }
+        vm.toggleVeggieProductActive(product, cancelOpenRoundOrders = true)
+        advanceUntilIdle()
+
+        assertTrue(veggieRepo.entries.none { it.roundId == openRound.id && it.veggieProductId == "prod-1" })
+        assertTrue(vm.openRoundEntries.value.isEmpty())
+    }
+
+    @Test
+    fun selectUnsettledRoundWithDiscardCurrentDraft_clearsUnsavedFlagAndSwitchesCleanly() = runTest {
+        val (veggieRepo, userRepo) = setupTestFixture()
+        val closedRound = VeggieOrderRound(
+            id = "round-closed-1",
+            openedAt = 500L,
+            closedAt = 800L,
+            status = VeggieRoundStatus.CLOSED
+        )
+        veggieRepo.rounds.add(closedRound)
+        var clearedRoundId: String? = null
+
+        val vm = AdminVeggieViewModel(
+            veggieOrderRepository = veggieRepo,
+            userRepository = userRepo,
+            onClearMatrixDraft = { clearedRoundId = it },
+            coroutineScope = this
+        )
+        advanceUntilIdle()
+
+        vm.updateBuyerFeeInput("12.34")
+        assertTrue(vm.hasUnsavedSettlementChanges.value)
+
+        vm.selectUnsettledRound(closedRound.id, discardCurrentDraft = true)
+        advanceUntilIdle()
+
+        assertEquals("round-active", clearedRoundId)
+        assertFalse(vm.hasUnsavedSettlementChanges.value)
+        assertEquals(closedRound.id, vm.selectedRound.value?.id)
+        assertEquals(closedRound.id, vm.activeRound.value?.id)
+    }
 }

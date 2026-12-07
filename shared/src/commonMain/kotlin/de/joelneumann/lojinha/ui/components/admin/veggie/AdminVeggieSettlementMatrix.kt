@@ -122,6 +122,7 @@ fun AdminVeggieSettlementMatrix(
     onUpdateTransporterUser: (String?) -> Unit,
     onCloseRound: () -> Unit,
     onReopenRound: () -> Unit,
+    canReopenRound: Boolean = true,
     onSaveDraft: ((onSuccess: (() -> Unit)?) -> Unit),
     onExecuteSettlement: () -> Unit,
     onDeleteRound: (() -> Unit)? = null,
@@ -140,11 +141,11 @@ fun AdminVeggieSettlementMatrix(
     val currentLanguage = LanguageManager.currentLanguage
     val isoWeek = remember(round.openedAt) { IsoWeekUtils.fromEpochMillis(round.openedAt) }
 
-    var showConfirmCloseRound by remember { mutableStateOf(false) }
-    var showConfirmResetChanges by remember { mutableStateOf(false) }
-    var showConfirmSettle by remember { mutableStateOf(false) }
-    var showConfirmDeleteRound by remember { mutableStateOf(false) }
-    var showAddEntryDialog by remember { mutableStateOf(false) }
+    var showConfirmCloseRound by remember(round.id, round.status) { mutableStateOf(false) }
+    var showConfirmResetChanges by remember(round.id, round.status) { mutableStateOf(false) }
+    var showConfirmSettle by remember(round.id, round.status) { mutableStateOf(false) }
+    var showConfirmDeleteRound by remember(round.id, round.status) { mutableStateOf(false) }
+    var showAddEntryDialog by remember(round.id, round.status) { mutableStateOf(false) }
     var transporterDropdownExpanded by remember { mutableStateOf(false) }
     var showRoundSettings by remember { mutableStateOf(true) }
     var showBuyerOverview by remember { mutableStateOf(true) }
@@ -243,7 +244,7 @@ fun AdminVeggieSettlementMatrix(
 
     val horizontalScrollState = rememberScrollState()
     val verticalScrollState = rememberScrollState()
-    var showReopenExportedConfirmDialog by remember { mutableStateOf(false) }
+    var showReopenExportedConfirmDialog by remember(round.id, round.status) { mutableStateOf(false) }
 
     if (showReopenExportedConfirmDialog) {
         ConfirmationDialog(
@@ -476,12 +477,13 @@ fun AdminVeggieSettlementMatrix(
                                             onReopenRound()
                                         }
                                     },
-                                    enabled = !isSaving,
+                                    enabled = !isSaving && canReopenRound,
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
-                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = PrimaryNavy)
+                                    val reopenTint = if (canReopenRound) PrimaryNavy else TextSecondaryMuted
+                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = reopenTint)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.reopenRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                                    Text(strings.reopenRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = reopenTint)
                                 }
 
                                 if (entries.isEmpty()) {

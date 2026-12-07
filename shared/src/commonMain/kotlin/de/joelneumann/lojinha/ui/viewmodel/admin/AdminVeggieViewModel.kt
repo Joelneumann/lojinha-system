@@ -100,8 +100,14 @@ class AdminVeggieViewModel(
     private val _pagedSettledRounds = MutableStateFlow<List<VeggieOrderRound>>(emptyList())
     val pagedSettledRounds: StateFlow<List<VeggieOrderRound>> = _pagedSettledRounds.asStateFlow()
 
+    private val _unsettledRounds = MutableStateFlow<List<VeggieOrderRound>>(emptyList())
+    val unsettledRounds: StateFlow<List<VeggieOrderRound>> = _unsettledRounds.asStateFlow()
+
     private val _activeRound = MutableStateFlow<VeggieOrderRound?>(null)
     val activeRound: StateFlow<VeggieOrderRound?> = _activeRound.asStateFlow()
+
+    private val _openRoundEntries = MutableStateFlow<List<VeggieOrderEntry>>(emptyList())
+    val openRoundEntries: StateFlow<List<VeggieOrderEntry>> = _openRoundEntries.asStateFlow()
 
     private val _editingPastRound = MutableStateFlow<VeggieOrderRound?>(null)
     val editingPastRound: StateFlow<VeggieOrderRound?> = _editingPastRound.asStateFlow()
@@ -236,7 +242,22 @@ class AdminVeggieViewModel(
                     nowMillis = currentTimeMillis()
                 )
 
-                val currentActive = allRounds.firstOrNull { it.status != VeggieRoundStatus.SETTLED }
+                val unsettled = allRounds
+                    .filter { it.status != VeggieRoundStatus.SETTLED }
+                    .sortedWith(
+                        compareBy<VeggieOrderRound> { if (it.status == VeggieRoundStatus.OPEN) 0 else 1 }
+                            .thenByDescending { it.openedAt }
+                    )
+                _unsettledRounds.value = unsettled
+                val openRound = unsettled.firstOrNull { it.status == VeggieRoundStatus.OPEN }
+                _openRoundEntries.value = if (openRound != null) {
+                    veggieOrderRepository.getEntriesForRound(openRound.id)
+                } else {
+                    emptyList()
+                }
+
+                val previouslySelectedId = _selectedRound.value?.id
+                val currentActive = unsettled.find { it.id == previouslySelectedId } ?: unsettled.firstOrNull()
                 _activeRound.value = currentActive
 
                 val editingId = _editingPastRound.value?.id
@@ -350,23 +371,21 @@ class AdminVeggieViewModel(
         _hasUnsavedSettlementChanges.value = false
         val editing = _editingPastRound.value
         if (editing != null) {
-            activeScope.launch {
+            loadJob?.cancel()
+            loadJob = activeScope.launch {
                 loadRoundDetailsInternal(editing, resetDraft = true)
             }
             return
         }
         val active = _activeRound.value
         if (active != null) {
-            activeScope.launch {
+            loadJob?.cancel()
+            loadJob = activeScope.launch {
                 loadRoundDetailsInternal(active, resetDraft = true)
             }
         } else {
             clearSelectedRoundState()
         }
-    }
-
-    fun selectRound(roundId: String, switchToRoundTab: Boolean = true) {
-        openPastRoundForEditing(roundId)
     }
 
     private suspend fun loadRoundDetailsInternal(round: VeggieOrderRound, resetDraft: Boolean) {
@@ -757,8 +776,28 @@ class AdminVeggieViewModel(
         )
     }
 
-    fun openNewRound() {
+    fun selectUnsettledRound(roundId: String, discardCurrentDraft: Boolean = false) {
+        val target = _unsettledRounds.value.find { it.id == roundId } ?: return
+        if (discardCurrentDraft) {
+            _selectedRound.value?.id?.let { onClearMatrixDraft?.invoke(it) }
+            _pendingAdminEntries.value = emptyList()
+            _hasUnsavedSettlementChanges.value = false
+        }
+        _editingPastRound.value = null
+        loadJob?.cancel()
+        loadJob = activeScope.launch {
+            loadRoundDetailsInternal(target, resetDraft = true)
+            _activeRound.value = target
+        }
+    }
+
+    fun openNewRound(discardCurrentDraft: Boolean = false) {
         if (_isSaving.value) return
+        if (discardCurrentDraft) {
+            _selectedRound.value?.id?.let { onClearMatrixDraft?.invoke(it) }
+            _pendingAdminEntries.value = emptyList()
+            _hasUnsavedSettlementChanges.value = false
+        }
         _isSaving.value = true
         clearMessages()
         activeScope.launch {
@@ -771,7 +810,6 @@ class AdminVeggieViewModel(
                     openedAt = currentTimeMillis()
                 )
                 _currentSubTab.value = AdminVeggieSubTab.ACTIVE_ROUND
-                _selectedRound.value = newRound
                 loadData(preserveDraftEdits = false)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -797,7 +835,7 @@ class AdminVeggieViewModel(
                     clearDirtyTracking()
                     loadData(preserveDraftEdits = false)
                 } else {
-                    _errorMessage.value = "Could not close round"
+                    _errorMessage.value = I18n.get().errCouldNotCloseRound
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -822,7 +860,12 @@ class AdminVeggieViewModel(
                     clearDirtyTracking()
                     loadData(preserveDraftEdits = false)
                 } else {
-                    _errorMessage.value = "Could not reopen round"
+                    val hasOtherOpenRound = _unsettledRounds.value.any { it.status == VeggieRoundStatus.OPEN && it.id != round.id }
+                    _errorMessage.value = if (hasOtherOpenRound) {
+                        I18n.get().veggieReopenBlockedByOpenRound
+                    } else {
+                        I18n.get().errCouldNotReopenRound
+                    }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -1188,8 +1231,8 @@ class AdminVeggieViewModel(
                 if (product.isActive) {
                     veggieOrderRepository.deactivateVeggieProduct(product.id)
                     if (cancelOpenRoundOrders) {
-                        val openRound = _activeRound.value
-                        if (openRound != null && openRound.status == VeggieRoundStatus.OPEN) {
+                        val openRound = _unsettledRounds.value.firstOrNull { it.status == VeggieRoundStatus.OPEN }
+                        if (openRound != null) {
                             if (!veggieOrderRepository.cancelProductEntriesInOpenRound(openRound.id, product.id)) {
                                 _errorMessage.value = I18n.get().errFailedToUpdateProductStatus
                             }

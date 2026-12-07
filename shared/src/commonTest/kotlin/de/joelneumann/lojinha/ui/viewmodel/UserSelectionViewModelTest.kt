@@ -274,7 +274,7 @@ class UserSelectionViewModelTest {
     }
 
     @Test
-    fun testCancelPinDialogPreservesSearchQueryFromSearchSubmitted() = withViewModel(listOf(userBobWithPin)) { vm, _ ->
+    fun testCancelPinDialogClearsSearchQueryFromSearchSubmitted() = withViewModel(listOf(userBobWithPin)) { vm, _ ->
         delay(50)
 
         vm.updateSearchQuery("Bob")
@@ -286,7 +286,20 @@ class UserSelectionViewModelTest {
 
         vm.cancelPinDialog()
         assertNull(vm.selectedUserForPin.value)
-        assertEquals("Bob", vm.searchQuery.value)
+        assertEquals("", vm.searchQuery.value)
+    }
+
+    @Test
+    fun testCloseAdminAuthDialogClearsSearchQuery() = withViewModel(listOf(userBobWithPin)) { vm, _ ->
+        delay(50)
+
+        vm.updateSearchQuery("Bob")
+        vm.openAdminAuthDialog()
+        assertTrue(vm.showAdminAuthDialog.value)
+
+        vm.closeAdminAuthDialog()
+        assertFalse(vm.showAdminAuthDialog.value)
+        assertEquals("", vm.searchQuery.value)
     }
 
     @Test

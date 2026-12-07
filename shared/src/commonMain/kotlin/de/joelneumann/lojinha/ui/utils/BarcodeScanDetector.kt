@@ -3,19 +3,21 @@ package de.joelneumann.lojinha.ui.utils
 /**
  * Distinguishes rapid USB/HID keyboard-wedge barcode scans from manual typing or pasting.
  *
- * A submission is treated as a hardware scan only when every character in the submitted text
- * arrived as a single uninterrupted burst of printable keystrokes within [maxCharIntervalMs]
- * of each other, followed by Enter within [maxSubmitDelayMs], with no paste, backspace,
- * or modifier-key shortcuts.
+ * A submission is treated as a hardware scan only when the submitted text arrives as a single
+ * uninterrupted burst of printable keystrokes: no single gap exceeds [maxCharIntervalMs], the
+ * average interval across the burst does not exceed [maxAvgCharIntervalMs], and Enter follows
+ * within [maxSubmitDelayMs], with no paste, backspace, or modifier-key shortcuts.
  */
 class BarcodeScanDetector(
     private val maxCharIntervalMs: Long = DEFAULT_MAX_CHAR_INTERVAL_MS,
+    private val maxAvgCharIntervalMs: Long = DEFAULT_MAX_AVG_CHAR_INTERVAL_MS,
     private val maxSubmitDelayMs: Long = DEFAULT_MAX_SUBMIT_DELAY_MS,
     private val minScanLength: Int = DEFAULT_MIN_SCAN_LENGTH,
     private val clock: () -> Long = { currentTimeMillis() }
 ) {
     private var isScanCandidate: Boolean = true
-    private var scannedCharCount: Int = 0
+    private var scannedKeyCount: Int = 0
+    private var firstKeyTimeMs: Long = 0L
     private var lastKeyTimeMs: Long = 0L
     private var lastTextLength: Int = 0
 
@@ -28,13 +30,18 @@ class BarcodeScanDetector(
         if (!isScanCandidate) {
             if (lastTextLength == 0) {
                 isScanCandidate = true
-                scannedCharCount = 1
+                scannedKeyCount = 1
+                firstKeyTimeMs = now
                 lastKeyTimeMs = now
             }
             return
         }
-        if (scannedCharCount == 0 || (now - lastKeyTimeMs) <= maxCharIntervalMs) {
-            scannedCharCount++
+        if (scannedKeyCount == 0) {
+            scannedKeyCount = 1
+            firstKeyTimeMs = now
+            lastKeyTimeMs = now
+        } else if ((now - lastKeyTimeMs) <= maxCharIntervalMs) {
+            scannedKeyCount++
             lastKeyTimeMs = now
         } else {
             invalidate()
@@ -51,7 +58,8 @@ class BarcodeScanDetector(
             reset()
             return
         }
-        if (newText.length - oldText.length != 1) {
+        val delta = newText.length - oldText.length
+        if (delta <= 0 || (delta > 1 && scannedKeyCount < newText.trim().length)) {
             invalidate()
         }
     }
@@ -59,9 +67,13 @@ class BarcodeScanDetector(
     fun consumeScanOnSubmit(submittedText: String): Boolean {
         val now = clock()
         val trimmedLen = submittedText.trim().length
+        val totalDuration = if (scannedKeyCount > 1) lastKeyTimeMs - firstKeyTimeMs else 0L
+        val maxAllowedDuration = if (scannedKeyCount > 1) (scannedKeyCount - 1) * maxAvgCharIntervalMs else 0L
+        val withinAvgRate = scannedKeyCount <= 1 || totalDuration <= maxAllowedDuration
         val isScan = isScanCandidate &&
-            scannedCharCount >= minScanLength &&
-            scannedCharCount == trimmedLen &&
+            trimmedLen >= minScanLength &&
+            scannedKeyCount in trimmedLen..submittedText.length &&
+            withinAvgRate &&
             (now - lastKeyTimeMs) <= maxSubmitDelayMs
         reset()
         return isScan
@@ -69,19 +81,22 @@ class BarcodeScanDetector(
 
     fun reset() {
         isScanCandidate = true
-        scannedCharCount = 0
+        scannedKeyCount = 0
+        firstKeyTimeMs = 0L
         lastKeyTimeMs = 0L
         lastTextLength = 0
     }
 
     private fun invalidate() {
         isScanCandidate = false
-        scannedCharCount = 0
+        scannedKeyCount = 0
+        firstKeyTimeMs = 0L
     }
 
     companion object {
-        const val DEFAULT_MAX_CHAR_INTERVAL_MS = 60L
-        const val DEFAULT_MAX_SUBMIT_DELAY_MS = 100L
-        const val DEFAULT_MIN_SCAN_LENGTH = 3
+        const val DEFAULT_MAX_CHAR_INTERVAL_MS = 120L
+        const val DEFAULT_MAX_AVG_CHAR_INTERVAL_MS = 35L
+        const val DEFAULT_MAX_SUBMIT_DELAY_MS = 150L
+        const val DEFAULT_MIN_SCAN_LENGTH = 2
     }
 }

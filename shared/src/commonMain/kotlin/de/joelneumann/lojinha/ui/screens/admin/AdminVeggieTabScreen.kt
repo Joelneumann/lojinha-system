@@ -77,7 +77,9 @@ fun AdminVeggieTabScreen(
     val historyPageSize by viewModel.historyPageSize.collectAsState()
     val historyTotalCount by viewModel.historyTotalCount.collectAsState()
     val pagedSettledRounds by viewModel.pagedSettledRounds.collectAsState()
+    val unsettledRounds by viewModel.unsettledRounds.collectAsState()
     val activeRound by viewModel.activeRound.collectAsState()
+    val openRoundEntries by viewModel.openRoundEntries.collectAsState()
     val scaleState = scaleService?.state?.collectAsState()?.value
 
     val editingPastRound by viewModel.editingPastRound.collectAsState()
@@ -104,6 +106,8 @@ fun AdminVeggieTabScreen(
     val nextAutoRoundSchedule by viewModel.nextAutoRoundSchedule.collectAsState()
 
     var pendingSubTab by remember { mutableStateOf<AdminVeggieSubTab?>(null) }
+    var pendingSwitchRoundId by remember { mutableStateOf<String?>(null) }
+    var pendingOpenNewRound by remember { mutableStateOf(false) }
     var pendingBackFromHistoryEdit by remember { mutableStateOf(false) }
     var showDiscardConfirmDialog by remember { mutableStateOf(false) }
     var pendingPdfExport by remember { mutableStateOf<PendingPdfExport?>(null) }
@@ -113,8 +117,8 @@ fun AdminVeggieTabScreen(
         onUnsavedStateChanged(hasUnsavedSettlementChanges)
     }
 
-    val hasAnyOpenOrClosedRound = remember(rounds) {
-        rounds.any { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
+    val hasOpenRound = remember(unsettledRounds) {
+        unsettledRounds.any { it.status == VeggieRoundStatus.OPEN }
     }
 
     Column(
@@ -306,6 +310,27 @@ fun AdminVeggieTabScreen(
                                                 Spacer(modifier = Modifier.width(if (isCompact) 4.dp else 6.dp))
                                                 ExportedBadgePill()
                                             }
+                                        }
+                                    }
+                                    if (!hasOpenRound) {
+                                        Button(
+                                            onClick = {
+                                                if (hasUnsavedSettlementChanges) {
+                                                    pendingOpenNewRound = true
+                                                    showDiscardConfirmDialog = true
+                                                } else {
+                                                    viewModel.openNewRound()
+                                                }
+                                            },
+                                            enabled = !isSaving,
+                                            colors = ButtonDefaults.buttonColors(containerColor = ColorSuccessEmerald),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = btnPadding,
+                                            modifier = Modifier.defaultMinSize(minHeight = badgeHeight)
+                                        ) {
+                                            Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(btnIconSize))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(strings.openNewRoundBtn, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = btnFontSize, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -503,6 +528,79 @@ fun AdminVeggieTabScreen(
                         }
                     }
                 } else {
+                    if (unsettledRounds.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val weekCounts = remember(unsettledRounds) {
+                                unsettledRounds.groupingBy { IsoWeekUtils.fromEpochMillis(it.openedAt) }.eachCount()
+                            }
+                            unsettledRounds.forEach { roundItem ->
+                                val isSelected = roundItem.id == activeRound?.id
+                                val weekInfo = remember(roundItem.openedAt) { IsoWeekUtils.fromEpochMillis(roundItem.openedAt) }
+                                val hasDuplicateWeek = (weekCounts[weekInfo] ?: 0) > 1
+                                val weekLabel = if (hasDuplicateWeek) {
+                                    "W${weekInfo.weekOfYear} · ${weekInfo.isoYear} (${Formatting.formatTimestamp(roundItem.openedAt, currentLanguage)})"
+                                } else {
+                                    "W${weekInfo.weekOfYear} · ${weekInfo.isoYear}"
+                                }
+                                val isOpen = roundItem.status == VeggieRoundStatus.OPEN
+                                val statusColor = if (isOpen) ColorSuccessEmerald else ColorWarningAmber
+                                val statusLabel = if (isOpen) {
+                                    strings.roundStatusOpen
+                                } else {
+                                    "${strings.roundStatusClosed} · ${strings.veggieAwaitingSettlementBadge}"
+                                }
+                                Surface(
+                                    onClick = {
+                                        if (!isSelected) {
+                                            if (hasUnsavedSettlementChanges) {
+                                                pendingSwitchRoundId = roundItem.id
+                                                showDiscardConfirmDialog = true
+                                            } else {
+                                                viewModel.selectUnsettledRound(roundItem.id)
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) statusColor.copy(alpha = 0.14f) else SurfaceWhite,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) statusColor else DividerBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = weekLabel,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryNavy
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = statusColor.copy(alpha = 0.18f)
+                                        ) {
+                                            Text(
+                                                text = statusLabel,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = statusColor,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     AdminVeggieSettlementMatrix(
                         round = activeRound!!,
                         entries = selectedRoundEntries,
@@ -525,6 +623,7 @@ fun AdminVeggieTabScreen(
                         onUpdateTransporterUser = viewModel::updateTransporterUserId,
                         onCloseRound = viewModel::closeSelectedRound,
                         onReopenRound = viewModel::reopenSelectedRound,
+                        canReopenRound = !hasOpenRound,
                         onSaveDraft = viewModel::saveDraftSettlement,
                         onExecuteSettlement = viewModel::executeSettlement,
                         onDeleteRound = viewModel::deleteCurrentRound,
@@ -554,13 +653,8 @@ fun AdminVeggieTabScreen(
                     onSaveUnitType = viewModel::saveUnitType,
                     onDeleteUnitType = viewModel::deleteUnitType,
                     openRoundOrderCountForProduct = { productId ->
-                        val openRound = activeRound?.takeIf { it.status == VeggieRoundStatus.OPEN }
-                        if (openRound != null && selectedRound?.id == openRound.id) {
-                            selectedRoundEntries.count {
-                                it.veggieProductId == productId && it.orderedQuantityScaled > 0L
-                            }
-                        } else {
-                            0
+                        openRoundEntries.count {
+                            it.veggieProductId == productId && it.orderedQuantityScaled > 0L
                         }
                     },
                     isSavingProduct = isSaving,
@@ -748,6 +842,13 @@ fun AdminVeggieTabScreen(
                 if (pendingBackFromHistoryEdit) {
                     pendingBackFromHistoryEdit = false
                     viewModel.closePastRoundEditor()
+                } else if (pendingSwitchRoundId != null) {
+                    val targetId = pendingSwitchRoundId!!
+                    pendingSwitchRoundId = null
+                    viewModel.selectUnsettledRound(targetId, discardCurrentDraft = true)
+                } else if (pendingOpenNewRound) {
+                    pendingOpenNewRound = false
+                    viewModel.openNewRound(discardCurrentDraft = true)
                 } else if (pendingSubTab != null) {
                     val target = pendingSubTab!!
                     pendingSubTab = null
@@ -762,6 +863,8 @@ fun AdminVeggieTabScreen(
             onDismiss = {
                 showDiscardConfirmDialog = false
                 pendingBackFromHistoryEdit = false
+                pendingSwitchRoundId = null
+                pendingOpenNewRound = false
                 pendingSubTab = null
             }
         )

@@ -299,8 +299,9 @@ fun main() {
                                         activeRound?.openedAt ?: de.joelneumann.lojinha.ui.utils.currentTimeMillis()
                                     )
                                     val fallback = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, lang)
+                                    val roundParam = activeRound?.id?.let { "&roundId=$it" }.orEmpty()
                                     jsDownloadFile(
-                                        url = buyerNetworkClient.resolveUrl("/api/buyer/veggie/round/buyer-pdf?lang=${lang.code}"),
+                                        url = buyerNetworkClient.resolveUrl("/api/buyer/veggie/round/buyer-pdf?lang=${lang.code}$roundParam"),
                                         fallbackFilename = fallback,
                                         onSuccess = {
                                             buyerViewModel.setIsExportingPdf(false)

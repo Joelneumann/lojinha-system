@@ -869,6 +869,13 @@ interface AppStrings {
     val confirmCloseRoundTitle: String
     val confirmCloseRoundMsg: String
     val reopenRoundBtn: String
+    val errCouldNotCloseRound: String
+    val errCouldNotReopenRound: String
+    val veggieAwaitingSettlementBadge: String
+    val veggieReopenBlockedByOpenRound: String
+    val buyerPendingRoundsLabel: String
+    val buyerNotChargedEditableBadge: String
+    val buyerHistoryChargedReadOnlyBadge: String
     val exportBuyerPdfBtn: String
     val exportWorkerPdfBtn: String
     val exportOrderFormPdfBtn: String

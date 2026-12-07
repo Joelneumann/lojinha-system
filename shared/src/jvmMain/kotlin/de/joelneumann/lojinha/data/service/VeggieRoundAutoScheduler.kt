@@ -77,8 +77,8 @@ class VeggieRoundAutoScheduler(
             }
 
             val allRounds = veggieOrderRepository.getAllRounds()
-            // Do not auto-open if there is already an OPEN or CLOSED round awaiting settlement
-            if (allRounds.any { it.status != VeggieRoundStatus.SETTLED }) {
+            // Do not auto-open if there is already an OPEN round (CLOSED rounds awaiting settlement do not block)
+            if (allRounds.any { it.status == VeggieRoundStatus.OPEN }) {
                 return@withLock false
             }
 

@@ -164,9 +164,9 @@ class RoomVeggieOrderRepositoryImpl(
         transportFeeCents: Long,
         openedAt: Long
     ): VeggieOrderRound = mutationMutex.withLock {
-        val existingActive = veggieOrderDao.getActiveRound()
-        if (existingActive != null) {
-            return@withLock existingActive.toDomain()
+        val existingOpen = veggieOrderDao.getOpenRound()
+        if (existingOpen != null) {
+            return@withLock existingOpen.toDomain()
         }
 
         val now = if (openedAt > 0L) openedAt else currentTimeMillis()
@@ -221,10 +221,10 @@ class RoomVeggieOrderRepositoryImpl(
             return@withLock false
         }
 
-        // Ensure no other round is currently active
-        val active = veggieOrderDao.getActiveRound()
-        if (active != null && active.id != roundId) {
-            AppLogger.warn(TAG, "Cannot reopen veggie round '$roundId': active round '${active.id}' already exists")
+        // Ensure no other round is currently OPEN (CLOSED rounds awaiting settlement are allowed)
+        val openRound = veggieOrderDao.getOpenRound()
+        if (openRound != null && openRound.id != roundId) {
+            AppLogger.warn(TAG, "Cannot reopen veggie round '$roundId': open round '${openRound.id}' already exists")
             return@withLock false
         }
 
@@ -850,8 +850,11 @@ class RoomVeggieOrderRepositoryImpl(
         )
 
         // Only update catalog estimated prices on initial settlement so historical round corrections
-        // do not overwrite current catalog prices.
-        val catalogUpdates = if (previousRound.status != VeggieRoundStatus.SETTLED) {
+        // or out-of-order settlement of older closed rounds do not overwrite newer catalog prices.
+        val hasNewerSettledRound = veggieOrderDao.getAllRounds().any {
+            it.status == VeggieRoundStatus.SETTLED.name && it.openedAt > previousRound.openedAt
+        }
+        val catalogUpdates = if (previousRound.status != VeggieRoundStatus.SETTLED && !hasNewerSettledRound) {
             calculationResult.catalogPriceUpdates
         } else {
             emptyMap()

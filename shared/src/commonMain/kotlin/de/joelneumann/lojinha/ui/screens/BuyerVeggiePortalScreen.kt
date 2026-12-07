@@ -435,6 +435,74 @@ fun BuyerVeggiePortalScreen(
                             .padding(horizontal = if (isCompact) 12.dp else 24.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (state.pendingClosedRounds.size > 1) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "${strings.buyerPendingRoundsLabel} (${state.pendingClosedRounds.size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = PrimaryNavy
+                                )
+                                val weekCounts = remember(state.pendingClosedRounds) {
+                                    state.pendingClosedRounds.groupingBy { IsoWeekUtils.fromEpochMillis(it.openedAt) }.eachCount()
+                                }
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(state.pendingClosedRounds, key = { it.id }) { pendingRound ->
+                                        val pendingWeek = remember(pendingRound.openedAt) {
+                                            IsoWeekUtils.fromEpochMillis(pendingRound.openedAt)
+                                        }
+                                        val hasDuplicateWeek = (weekCounts[pendingWeek] ?: 0) > 1
+                                        val chipLabel = if (hasDuplicateWeek) {
+                                            "${strings.weekOfYearLabel(pendingWeek.weekOfYear, pendingWeek.isoYear)} (${Formatting.formatTimestamp(pendingRound.openedAt, currentLanguage)})"
+                                        } else {
+                                            strings.weekOfYearLabel(pendingWeek.weekOfYear, pendingWeek.isoYear)
+                                        }
+                                        val isSelected = pendingRound.id == state.round?.id
+                                        FilterChip(
+                                            selected = isSelected,
+                                            enabled = !isSaving,
+                                            onClick = { viewModel.selectPendingRound(pendingRound.id) },
+                                            label = {
+                                                Text(
+                                                    text = chipLabel,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ColorWarningAmber,
+                                                selectedLabelColor = SurfaceWhite
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Clear status banner: Not yet charged & editable
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ColorSuccessEmerald.copy(alpha = 0.10f),
+                            border = BorderStroke(1.dp, ColorSuccessEmerald.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = ColorSuccessEmerald, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = strings.buyerNotChargedEditableBadge,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = PrimaryNavy
+                                )
+                            }
+                        }
+
                         // Outdated PDF warning banner
                         if (state.ordersChangedSinceLastPdf) {
                             Surface(
@@ -1143,6 +1211,26 @@ private fun BuyerHistoryTabContent(
         // Read-Only Info + Search + Export PDF
         val selectedIsoWeek = remember(selectedRound.openedAt) {
             IsoWeekUtils.fromEpochMillis(selectedRound.openedAt)
+        }
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = PrimaryNavy.copy(alpha = 0.06f),
+            border = BorderStroke(1.dp, DividerBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Lock, contentDescription = null, tint = TextSecondaryMuted, modifier = Modifier.size(16.dp))
+                Text(
+                    text = strings.buyerHistoryChargedReadOnlyBadge,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondaryMuted
+                )
+            }
         }
         Surface(
             shape = RoundedCornerShape(12.dp),

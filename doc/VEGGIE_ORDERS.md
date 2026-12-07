@@ -57,7 +57,7 @@ Managed by [`VeggieRoundAutoScheduler`](../shared/src/jvmMain/kotlin/de/joelneum
 * `veggieAutoOpenEnabled`: Enables/disables the weekly scheduler.
 * `veggieAutoOpenDayOfWeek` & `veggieAutoOpenTime`: Target day of week and `"HH:mm"` local time slot.
 * `defaultVeggieBuyerFeeCents` & `defaultVeggieTransportFeeCents`: Default fees pre-filled on newly auto-opened rounds.
-* **Safety Guards:** Never auto-opens if an `OPEN` or `CLOSED` round already exists, or if a round was already opened at or after the current week's scheduled slot.
+* **Safety Guards:** Never auto-opens if an `OPEN` round already exists, or if a round was already opened at or after the current week's scheduled slot (`CLOSED` rounds awaiting settlement do not block opening a new round).
 
 ---
 

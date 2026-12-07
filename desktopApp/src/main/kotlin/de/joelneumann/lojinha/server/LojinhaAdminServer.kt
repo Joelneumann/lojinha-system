@@ -2279,16 +2279,26 @@ class LojinhaAdminServer(
                     get("/veggie/state") {
                         if (!call.checkBuyerAuth()) return@get
                         val repo = resolveVeggieRepo() ?: return@get call.respond(BuyerVeggieRoundStateResponse())
-                        val activeRound = repo.getActiveOrLatestRound()
-                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
-                        val sanitizedRound = activeRound?.let(::sanitizeBuyerRound)
-                        if (activeRound == null || activeRound.status != VeggieRoundStatus.CLOSED) {
+                        val allRounds = repo.getAllRounds()
+                        val pendingClosedRounds = allRounds
+                            .filter { it.status == VeggieRoundStatus.CLOSED }
+                            .sortedByDescending { it.closedAt ?: it.openedAt }
+                        val sanitizedPendingRounds = pendingClosedRounds.map(::sanitizeBuyerRound)
+                        val requestedRoundId = call.request.queryParameters["roundId"]?.takeIf { it.isNotBlank() }
+                        val selectedClosedRound = requestedRoundId?.let { id ->
+                            pendingClosedRounds.find { it.id == id }
+                        } ?: pendingClosedRounds.firstOrNull()
+
+                        if (selectedClosedRound == null) {
+                            val openRound = allRounds.firstOrNull { it.status == VeggieRoundStatus.OPEN }
+                            val fallbackRound = if (pendingClosedRounds.isEmpty()) openRound else null
                             call.respond(
                                 BuyerVeggieRoundStateResponse(
-                                    round = sanitizedRound,
+                                    round = fallbackRound?.let(::sanitizeBuyerRound),
                                     items = emptyList(),
-                                    buyerOperationFeeCents = activeRound?.buyerOperationFeeCents ?: 0L,
-                                    ordersChangedSinceLastPdf = false
+                                    buyerOperationFeeCents = fallbackRound?.buyerOperationFeeCents ?: 0L,
+                                    ordersChangedSinceLastPdf = false,
+                                    pendingClosedRounds = sanitizedPendingRounds
                                 )
                             )
                             return@get
@@ -2299,11 +2309,11 @@ class LojinhaAdminServer(
                         call.respond(
                             buildBuyerRoundState(
                                 repo = repo,
-                                round = activeRound,
+                                round = selectedClosedRound,
                                 productsById = productsById,
                                 unitTypesById = unitTypesById,
                                 includeOrdersChangedFlag = true
-                            )
+                            ).copy(pendingClosedRounds = sanitizedPendingRounds)
                         )
                     }
 
@@ -2377,20 +2387,27 @@ class LojinhaAdminServer(
                     get("/veggie/round/buyer-pdf") {
                         if (!call.checkBuyerAuth()) return@get
                         val repo = resolveVeggieRepo() ?: return@get call.respond(HttpStatusCode.ServiceUnavailable)
-                        val activeRound = repo.getActiveOrLatestRound()
-                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
-                        if (activeRound == null || activeRound.status != VeggieRoundStatus.CLOSED) {
-                            call.respond(HttpStatusCode.Conflict, "Buyer PDF is only available when the current round is closed")
+                        val pendingClosedRounds = repo.getAllRounds()
+                            .filter { it.status == VeggieRoundStatus.CLOSED }
+                            .sortedByDescending { it.closedAt ?: it.openedAt }
+                        val requestedRoundId = call.request.queryParameters["roundId"]?.takeIf { it.isNotBlank() }
+                        val targetRound = if (requestedRoundId != null) {
+                            pendingClosedRounds.find { it.id == requestedRoundId }
+                        } else {
+                            pendingClosedRounds.firstOrNull()
+                        }
+                        if (targetRound == null) {
+                            call.respond(HttpStatusCode.Conflict, "Buyer PDF is only available when a round is closed")
                             return@get
                         }
-                        val entries = repo.getEntriesForRound(activeRound.id)
+                        val entries = repo.getEntriesForRound(targetRound.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
                         val users = userRepository.getAllUsers()
                         val language = call.parseLanguageParam()
                         try {
-                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(activeRound, entries, language, products, users = users)
-                            repo.markBuyerPortalPdfExported(activeRound.id, System.currentTimeMillis())
-                            val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
+                            val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(targetRound, entries, language, products, users = users)
+                            repo.markBuyerPortalPdfExported(targetRound.id, System.currentTimeMillis())
+                            val isoWeek = IsoWeekUtils.fromEpochMillis(targetRound.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
                             call.respondPdf(pdfBytes, filename)
                         } catch (e: Exception) {
@@ -2403,19 +2420,18 @@ class LojinhaAdminServer(
                         if (!call.checkBuyerAuth()) return@post
                         val repo = resolveVeggieRepo() ?: return@post call.respond(HttpStatusCode.ServiceUnavailable)
                         val req = call.receive<BuyerExportFilledPdfRequest>()
-                        val activeRound = repo.getActiveOrLatestRound()
-                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
-                        if (activeRound == null || activeRound.id != req.roundId || activeRound.status != VeggieRoundStatus.CLOSED) {
-                            call.respond(HttpStatusCode.Conflict, "Buyer PDF is only available when the current round is closed")
+                        val targetRound = repo.getRoundById(req.roundId)
+                        if (targetRound == null || targetRound.status != VeggieRoundStatus.CLOSED) {
+                            call.respond(HttpStatusCode.Conflict, "Buyer PDF is only available when the round is closed")
                             return@post
                         }
-                        val entries = repo.getEntriesForRound(activeRound.id)
+                        val entries = repo.getEntriesForRound(targetRound.id)
                         val products = repo.getAllVeggieProductsIncludingDeleted()
                         val users = userRepository.getAllUsers()
                         val language = call.parseLanguageParam()
                         try {
                             val pdfBytes = VeggieOrderPdfGenerator.generateBuyerShoppingListBytes(
-                                round = activeRound,
+                                round = targetRound,
                                 entries = entries,
                                 language = language,
                                 products = products,
@@ -2428,7 +2444,7 @@ class LojinhaAdminServer(
                                 filledBuyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L),
                                 users = users
                             )
-                            val isoWeek = IsoWeekUtils.fromEpochMillis(activeRound.openedAt)
+                            val isoWeek = IsoWeekUtils.fromEpochMillis(targetRound.openedAt)
                             val filename = PdfFilenames.buyerShoppingListFilename(isoWeek.weekOfYear, isoWeek.isoYear, language)
                             call.respondPdf(pdfBytes, filename)
                         } catch (e: Exception) {
@@ -2441,16 +2457,15 @@ class LojinhaAdminServer(
                         if (!call.checkBuyerAuth()) return@post
                         val repo = resolveVeggieRepo() ?: return@post call.respond(HttpStatusCode.ServiceUnavailable)
                         val req = call.receive<BuyerSaveDraftSettlementRequest>()
-                        val activeRound = repo.getActiveOrLatestRound()
-                            ?.takeIf { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
-                        if (activeRound == null || activeRound.id != req.roundId || activeRound.status != VeggieRoundStatus.CLOSED) {
+                        val targetRound = repo.getRoundById(req.roundId)
+                        if (targetRound == null || targetRound.status != VeggieRoundStatus.CLOSED) {
                             call.respond(HttpStatusCode.Conflict, "Round is not closed; cannot save draft prices")
                             return@post
                         }
                         val now = System.currentTimeMillis()
                         val settlements = req.productSettlements.map { item ->
                             VeggieRoundProductSettlement(
-                                roundId = activeRound.id,
+                                roundId = targetRound.id,
                                 veggieProductId = item.productId,
                                 marketUnitPriceCents = item.marketUnitPriceCents?.coerceAtLeast(0L),
                                 totalSpentCents = item.totalSpentCents?.coerceAtLeast(0L),
@@ -2458,7 +2473,7 @@ class LojinhaAdminServer(
                             )
                         }
                         val ok = repo.saveBuyerDraftPrices(
-                            roundId = activeRound.id,
+                            roundId = targetRound.id,
                             buyerOperationFeeCents = req.buyerOperationFeeCents.coerceAtLeast(0L),
                             productSettlements = settlements
                         )
