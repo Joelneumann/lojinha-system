@@ -214,8 +214,8 @@ class LojinhaAdminServer(
         return null
     }
 
-    private fun clearFailedLoginAttempt(ipKey: String, accountKey: String?) {
-        failedLoginAttempts.remove(ipKey)
+    private fun clearFailedLoginAttempt(accountKey: String?) {
+        // Keep ipKey intact until RATE_LIMIT_RESET_MS expires so one valid account cannot reset an IP spray counter
         accountKey?.let { failedLoginAttempts.remove(it) }
     }
 
@@ -449,7 +449,7 @@ class LojinhaAdminServer(
                         }
 
                         if (matches) {
-                            clearFailedLoginAttempt(ipKey, accountKey)
+                            clearFailedLoginAttempt(accountKey)
                             call.clearOtherRoleSessions(keepCookieName = ADMIN_COOKIE_NAME)
                             activeTokens.entries.removeIf { now >= it.value.expiryTimestamp }
                             val token = UUID.randomUUID().toString()
@@ -481,7 +481,7 @@ class LojinhaAdminServer(
                         val matches = matchedHash != null
                         AppLogger.info("LojinhaAdminServer", "Buyer Login Attempt from $clientIp: success=$matches")
                         if (matches) {
-                            clearFailedLoginAttempt(ipKey, accountKey)
+                            clearFailedLoginAttempt(accountKey)
                             call.clearOtherRoleSessions(keepCookieName = BUYER_COOKIE_NAME)
                             activeBuyerTokens.entries.removeIf { now >= it.value.expiryTimestamp }
                             val token = UUID.randomUUID().toString()
@@ -514,7 +514,7 @@ class LojinhaAdminServer(
                         val matches = matchedHash != null
                         AppLogger.info("LojinhaAdminServer", "Dining Hall Login Attempt from $clientIp: success=$matches")
                         if (matches) {
-                            clearFailedLoginAttempt(ipKey, accountKey)
+                            clearFailedLoginAttempt(accountKey)
                             call.clearOtherRoleSessions(keepCookieName = DINING_HALL_COOKIE_NAME)
                             activeDiningHallTokens.entries.removeIf { now >= it.value.expiryTimestamp }
                             val token = UUID.randomUUID().toString()
@@ -554,7 +554,7 @@ class LojinhaAdminServer(
                         )
 
                     if (userMatches) {
-                        clearFailedLoginAttempt(ipKey, accountKey)
+                        clearFailedLoginAttempt(accountKey)
                         call.clearOtherRoleSessions(keepCookieName = CUSTOMER_COOKIE_NAME)
                         val token = UUID.randomUUID().toString()
                         val sessionTtl = if (req.keepLoggedIn) PERSISTENT_CUSTOMER_SESSION_DURATION_MS else SESSION_DURATION_MS

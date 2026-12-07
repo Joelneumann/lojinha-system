@@ -65,7 +65,8 @@ fun App(
     shoppingListRepository: ShoppingListRepository? = null,
     veggieOrderRepository: VeggieOrderRepository? = null,
     showExitAuthDialog: Boolean = false,
-    onDismissExitAuthDialog: () -> Unit = {}
+    onDismissExitAuthDialog: () -> Unit = {},
+    onRegisterShutdownCleanup: ((() -> Unit) -> Unit)? = null
 ) {
     val candidateUrls = remember(serverPort) {
         val urls = mutableListOf("http://localhost:$serverPort")
@@ -141,6 +142,14 @@ fun App(
         val listener = { autoBackupScheduler.triggerDataChangeBackup() }
         de.joelneumann.lojinha.data.service.DataChangeNotifier.addListener(listener)
         autoBackupScheduler.startScheduler()
+        onRegisterShutdownCleanup?.invoke {
+            de.joelneumann.lojinha.data.service.DataChangeNotifier.removeListener(listener)
+            kotlinx.coroutines.runBlocking {
+                autoBackupScheduler.stopAndAwait()
+            }
+            currencyRateService.close()
+            scaleService.close()
+        }
         onDispose {
             de.joelneumann.lojinha.data.service.DataChangeNotifier.removeListener(listener)
             autoBackupScheduler.stopScheduler()

@@ -14,6 +14,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class AutoBackupScheduler(
@@ -34,7 +35,11 @@ class AutoBackupScheduler(
     private val lastLiveSuccessLogMap = java.util.concurrent.ConcurrentHashMap<String, Long>()
     internal var clockMs: () -> Long = System::currentTimeMillis
 
+    @Volatile
+    private var isStopped = false
+
     fun startScheduler() {
+        isStopped = false
         schedulerJob?.cancel()
         schedulerJob = externalScope.launch(Dispatchers.IO) {
             // 1. Initial catch-up check on app startup
@@ -49,12 +54,32 @@ class AutoBackupScheduler(
     }
 
     fun stopScheduler() {
+        isStopped = true
         schedulerJob?.cancel()
         schedulerJob = null
         synchronized(this) {
             hasPendingDataChange = false
             dataChangeDebounceJob?.cancel()
             dataChangeDebounceJob = null
+        }
+    }
+
+    suspend fun stopAndAwait(timeoutMs: Long = 3_000L) {
+        isStopped = true
+        val activeScheduler = schedulerJob
+        val activeDebounce: Job?
+        synchronized(this) {
+            hasPendingDataChange = false
+            activeDebounce = dataChangeDebounceJob
+            dataChangeDebounceJob = null
+        }
+        schedulerJob = null
+        activeScheduler?.cancel()
+        activeDebounce?.cancel()
+        withTimeoutOrNull(timeoutMs) {
+            activeScheduler?.join()
+            activeDebounce?.join()
+            executionMutex.withLock { }
         }
     }
 
@@ -66,6 +91,7 @@ class AutoBackupScheduler(
 
     @Synchronized
     fun triggerDataChangeBackup(debounceMs: Long = 1000L) {
+        if (isStopped) return
         if (isExecutingDataChange) {
             hasPendingDataChange = true
             return
@@ -89,6 +115,7 @@ class AutoBackupScheduler(
                 }
 
                 synchronized(this@AutoBackupScheduler) {
+                    if (isStopped) return@launch
                     if (isExecutingDataChange) {
                         hasPendingDataChange = true
                         return@launch
@@ -103,7 +130,7 @@ class AutoBackupScheduler(
                     val shouldRerun: Boolean
                     synchronized(this@AutoBackupScheduler) {
                         isExecutingDataChange = false
-                        shouldRerun = hasPendingDataChange && externalScope.isActive
+                        shouldRerun = hasPendingDataChange && !isStopped && externalScope.isActive
                         hasPendingDataChange = false
                     }
                     if (shouldRerun) {
@@ -116,9 +143,22 @@ class AutoBackupScheduler(
         }
     }
 
-    private suspend fun evaluateAndRunDataChangeRoutines() {
+    private suspend fun evaluateAndRunDataChangeRoutines() =
+        evaluateRoutines(isLive = true, label = "Real-time data change") { _, _ -> true }
+
+    private suspend fun evaluateAndRunRoutines() =
+        evaluateRoutines(isLive = false, label = "Scheduled backup") { routine, now ->
+            now >= routine.calculateNextDueTimestamp()
+        }
+
+    private suspend fun evaluateRoutines(
+        isLive: Boolean,
+        label: String,
+        isDue: (BackupRoutine, Long) -> Boolean
+    ) {
         val activeRoutines = backupRepository.getAllBackups().filter {
-            it.isEnabled && it.scheduleConfig is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
+            val routineIsLive = it.scheduleConfig is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
+            it.isEnabled && routineIsLive == isLive
         }
         val now = clockMs()
 
@@ -126,47 +166,33 @@ class AutoBackupScheduler(
             try {
                 val nextRetry = failureCooldownMap[routine.id] ?: 0L
                 if (now < nextRetry) continue
-                if (!ensureLocalDirectoryReady(routine)) continue
+                if (!isDue(routine, now)) continue
+                if (!ensureLocalDirectoryReady(routine, now)) continue
 
                 executeRoutineFromScheduler(routine)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                AppLogger.error(TAG, "Real-time data change routine '${routine.name}' failed: ${e.message}", e)
+                AppLogger.error(TAG, "$label routine '${routine.name}' failed: ${e.message}", e)
             }
         }
     }
 
-    private suspend fun evaluateAndRunRoutines() {
-        val activeRoutines = backupRepository.getAllBackups().filter {
-            it.isEnabled && it.scheduleConfig !is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
-        }
-        val now = clockMs()
-
-        for (routine in activeRoutines) {
-            try {
-                val nextRetry = failureCooldownMap[routine.id] ?: 0L
-                if (now < nextRetry) continue
-                if (!ensureLocalDirectoryReady(routine)) continue
-
-                val nextDue = routine.calculateNextDueTimestamp()
-                if (now >= nextDue) {
-                    executeRoutineFromScheduler(routine)
-                }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                AppLogger.error(TAG, "Scheduled backup routine '${routine.name}' evaluation failed: ${e.message}", e)
-            }
-        }
-    }
-
-    private fun ensureLocalDirectoryReady(routine: BackupRoutine): Boolean {
+    private fun ensureLocalDirectoryReady(routine: BackupRoutine, now: Long): Boolean {
         if (routine.type != BackupType.LOCAL) return true
         if (routine.backupLocationPath.isBlank()) return false
         val dir = File(routine.backupLocationPath)
         if (!dir.exists()) {
             dir.mkdirs()
         }
-        return dir.exists() && dir.isDirectory
+        if (dir.exists() && dir.isDirectory) {
+            return true
+        }
+        AppLogger.warn(
+            TAG,
+            "Skipping backup '${routine.name}': local directory is unavailable (${routine.backupLocationPath})."
+        )
+        failureCooldownMap[routine.id] = now + 15 * 60_000L
+        return false
     }
 
     private suspend fun executeRoutineFromScheduler(routine: BackupRoutine) {
@@ -185,7 +211,7 @@ class AutoBackupScheduler(
     ): Boolean {
         val isLive = routine.scheduleConfig is de.joelneumann.lojinha.domain.model.BackupScheduleConfig.OnDataChange
         if (!isLive || hadPriorFailure) return true
-        val lastLogged = lastLiveSuccessLogMap[routine.id] ?: 0L
+        val lastLogged = lastLiveSuccessLogMap[routine.id] ?: return true
         return now - lastLogged >= LIVE_BACKUP_INFO_LOG_INTERVAL_MS
     }
 

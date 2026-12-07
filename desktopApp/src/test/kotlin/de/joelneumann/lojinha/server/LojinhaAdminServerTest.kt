@@ -636,6 +636,47 @@ class LojinhaAdminServerTest {
         assertEquals(429, blockedRes.statusCode())
     }
 
+    @Test
+    fun testValidLoginDoesNotResetIpSprayCounter() {
+        val sprayIp = "10.20.30.41"
+        // 24 failed attempts from the same IP across distinct identifiers (1 shy of IP lockout)
+        repeat(24) { idx ->
+            val req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:$testPort/api/login"))
+                .header("Content-Type", "application/json")
+                .header("CF-Connecting-IP", sprayIp)
+                .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"SprayProbe$idx","password":"bad"}"""))
+                .build()
+            assertEquals(401, client.send(req, HttpResponse.BodyHandlers.ofString()).statusCode())
+        }
+
+        // One valid login from the same IP must succeed without resetting the IP's spray count
+        val validReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        assertEquals(200, client.send(validReq, HttpResponse.BodyHandlers.ofString()).statusCode())
+
+        // The 25th failure still hits the IP lockout tier, blocking the 26th attempt
+        val finalFailReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"SprayProbe24","password":"bad"}"""))
+            .build()
+        assertEquals(401, client.send(finalFailReq, HttpResponse.BodyHandlers.ofString()).statusCode())
+
+        val lockedReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        assertEquals(429, client.send(lockedReq, HttpResponse.BodyHandlers.ofString()).statusCode())
+    }
+
     private fun extractCookie(res: HttpResponse<*>, cookieName: String): String {
         val setCookie = res.headers().allValues("Set-Cookie")
             .firstOrNull { it.startsWith("$cookieName=") }

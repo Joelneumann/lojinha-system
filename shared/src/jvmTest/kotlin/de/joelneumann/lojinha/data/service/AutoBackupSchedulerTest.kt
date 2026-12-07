@@ -152,8 +152,23 @@ class AutoBackupSchedulerTest {
         val scheduler = AutoBackupScheduler(backupService, repo, scope)
         assertTrue(scheduler.shouldLogCompletionInfo(scheduledRoutine, hadPriorFailure = false, now = 1000L))
 
+        val lowClockLiveRoutine = scheduledRoutine.copy(
+            id = "live-low-clock",
+            scheduleConfig = BackupScheduleConfig.OnDataChange(debounceMs = 0L)
+        )
+        assertTrue(scheduler.shouldLogCompletionInfo(lowClockLiveRoutine, hadPriorFailure = false, now = 1000L))
+
         assertFailsWith<IllegalStateException> {
             scheduler.executeRoutine(scheduledRoutine)
         }
+    }
+
+    @Test
+    fun stopAndAwaitPreventsSubsequentDataChangeRuns() = runTest {
+        val repo = FakeBackupRepository()
+        val scheduler = AutoBackupScheduler(backupService, repo, scope)
+        scheduler.startScheduler()
+        scheduler.stopAndAwait(timeoutMs = 1_000L)
+        scheduler.triggerDataChangeBackup(debounceMs = 0L)
     }
 }

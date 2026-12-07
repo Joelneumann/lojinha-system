@@ -33,9 +33,12 @@ import de.joelneumann.lojinha.util.AppVersionTracker
 import de.joelneumann.lojinha.util.SingleInstanceLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.system.exitProcess
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -103,26 +106,43 @@ fun main() {
             port = 8080
         )
 
-        val shutdownInvoked = remember { AtomicBoolean(false) }
+        val shutdownLock = remember { Any() }
+        var shutdownCompleted = remember { false }
+        val extraShutdownCleanups = remember { CopyOnWriteArrayList<() -> Unit>() }
         val shutdownServicesOnce = remember {
             {
-                if (shutdownInvoked.compareAndSet(false, true)) {
-                    try {
-                        veggieAutoScheduler.stopScheduler()
-                        backgroundScope.cancel()
-                    } catch (e: Exception) {
-                        AppLogger.warn("Main", "Error stopping veggie auto-open scheduler: ${e.message}", e)
-                    }
-                    try {
-                        adminServer.stop()
-                    } catch (e: Exception) {
-                        AppLogger.warn("Main", "Error stopping admin server: ${e.message}", e)
-                    }
-                    try {
-                        database.close()
-                        AppLogger.info("Main", "AppDatabase closed and WAL checkpointed successfully.")
-                    } catch (e: Exception) {
-                        AppLogger.warn("Main", "Error closing database: ${e.message}", e)
+                synchronized(shutdownLock) {
+                    if (!shutdownCompleted) {
+                        shutdownCompleted = true
+                        try {
+                            veggieAutoScheduler.stopScheduler()
+                            backgroundScope.cancel()
+                            runBlocking {
+                                withTimeoutOrNull(3_000L) {
+                                    backgroundScope.coroutineContext[Job]?.join()
+                                }
+                            }
+                        } catch (e: Exception) {
+                            AppLogger.warn("Main", "Error stopping veggie auto-open scheduler: ${e.message}", e)
+                        }
+                        extraShutdownCleanups.forEach { cleanup ->
+                            try {
+                                cleanup()
+                            } catch (e: Exception) {
+                                AppLogger.warn("Main", "Error during registered service shutdown cleanup: ${e.message}", e)
+                            }
+                        }
+                        try {
+                            adminServer.stop()
+                        } catch (e: Exception) {
+                            AppLogger.warn("Main", "Error stopping admin server: ${e.message}", e)
+                        }
+                        try {
+                            database.close()
+                            AppLogger.info("Main", "AppDatabase closed and WAL checkpointed successfully.")
+                        } catch (e: Exception) {
+                            AppLogger.warn("Main", "Error closing database: ${e.message}", e)
+                        }
                     }
                 }
             }
@@ -183,7 +203,10 @@ fun main() {
                 shoppingListRepository = shoppingListRepository,
                 veggieOrderRepository = veggieOrderRepository,
                 showExitAuthDialog = showExitAuthDialog,
-                onDismissExitAuthDialog = { showExitAuthDialog = false }
+                onDismissExitAuthDialog = { showExitAuthDialog = false },
+                onRegisterShutdownCleanup = { cleanup ->
+                    extraShutdownCleanups.add(cleanup)
+                }
             )
         }
 }

@@ -177,6 +177,7 @@ class BackupRestoreService(
             finalFolder.apply { mkdirs() }
         }
 
+        try {
         val converters = Converters()
 
         // 1. Export Products
@@ -429,12 +430,11 @@ class BackupRestoreService(
         writeCsvFile(veggieOrdersCsv, veggieOrderLines)
 
         if (isOverwriteLatest) {
-            try {
-                replaceLatestCsvFolder(exportFolder, finalFolder)
-            } finally {
-                if (exportFolder.exists()) {
-                    exportFolder.deleteRecursively()
-                }
+            replaceLatestCsvFolder(exportFolder, finalFolder)
+        }
+        } finally {
+            if (isOverwriteLatest && exportFolder.exists()) {
+                exportFolder.deleteRecursively()
             }
         }
         finalFolder
