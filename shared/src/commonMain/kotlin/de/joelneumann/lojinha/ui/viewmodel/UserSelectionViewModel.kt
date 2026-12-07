@@ -236,6 +236,7 @@ class UserSelectionViewModel(
         _selectedUserForPin.value = null
         _pinInput.value = ""
         _pinError.value = null
+        _searchQuery.value = ""
     }
 
     fun openAdminAuthDialog() {
@@ -249,6 +250,7 @@ class UserSelectionViewModel(
         _showAdminAuthDialog.value = false
         _adminPasswordInput.value = ""
         _adminPasswordError.value = null
+        _searchQuery.value = ""
     }
 
     fun updateAdminPassword(pass: String) {
