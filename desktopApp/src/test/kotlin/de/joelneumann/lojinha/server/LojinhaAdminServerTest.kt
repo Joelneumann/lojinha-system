@@ -2561,5 +2561,125 @@ class LojinhaAdminServerTest {
             Thread.sleep(200)
         }
     }
+
+    @Test
+    fun testBuyerPortalSeesClosedRoundWhileNewerOpenRoundExists() {
+        val buyerSettings = SystemSettings(
+            adminPasswordHash = de.joelneumann.lojinha.security.PasswordHasher.hash("adminSecret99"),
+            buyerPasswordHash = de.joelneumann.lojinha.security.PasswordHasher.hash("buyerSecret42")
+        )
+        val buyerSettingsRepo = object : SettingsRepository {
+            override suspend fun getSettings(): SystemSettings = buyerSettings
+            override fun getSettingsFlow(): Flow<SystemSettings> = flowOf(buyerSettings)
+            override suspend fun updateSettings(settings: SystemSettings, notifyDataChanged: Boolean) {}
+        }
+        val isolatedPort = 18092
+        val isolatedServer = LojinhaAdminServer(
+            productRepository = fakeProductRepo,
+            userRepository = fakeUserRepo,
+            transactionRepository = fakeTransactionRepo,
+            billingListRepository = fakeBillingListRepo,
+            settingsRepository = buyerSettingsRepo,
+            veggieOrderRepository = fakeVeggieRepo,
+            port = isolatedPort
+        )
+        isolatedServer.start()
+        Thread.sleep(300)
+        try {
+            fakeVeggieProducts.clear()
+            fakeVeggieProducts.add(
+                VeggieProduct(
+                    id = "vp-conc-1",
+                    name = "Carrots",
+                    unitTypeId = "unit-kg",
+                    estimatedPriceCents = 500L,
+                    excludeFromBuyerPdf = false
+                )
+            )
+            fakeVeggieRounds.clear()
+            fakeVeggieEntries.clear()
+            fakeVeggieSettlements.clear()
+
+            val closedRound = VeggieOrderRound(
+                id = "vr-closed-old",
+                openedAt = 1_776_672_000_000L,
+                closedAt = 1_776_680_000_000L,
+                status = VeggieRoundStatus.CLOSED,
+                buyerOperationFeeCents = 500L
+            )
+            val openRound = VeggieOrderRound(
+                id = "vr-open-new",
+                openedAt = 1_777_276_800_000L,
+                status = VeggieRoundStatus.OPEN,
+                buyerOperationFeeCents = 500L
+            )
+            fakeVeggieRounds.add(closedRound)
+            fakeVeggieRounds.add(openRound)
+            fakeVeggieEntries.add(
+                VeggieOrderEntry(
+                    id = "ve-closed-1",
+                    roundId = closedRound.id,
+                    userId = "u1",
+                    userNameSnapshot = "Alice",
+                    veggieProductId = "vp-conc-1",
+                    veggieNameSnapshot = "Carrots",
+                    unitNameSnapshot = "kg",
+                    allowDecimalsSnapshot = true,
+                    orderedQuantityScaled = 2000L
+                )
+            )
+
+            val client = HttpClient.newHttpClient()
+            val loginRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/login"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"supplier","password":"buyerSecret42"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            val buyerCookie = loginRes.headers().allValues("Set-Cookie")
+                .first { it.startsWith("lojinha_buyer_session=") }
+                .substringBefore(";")
+
+            // Supplier state returns the CLOSED round (ignoring the newer OPEN round)
+            val stateRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/state"))
+                    .header("Cookie", buyerCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, stateRes.statusCode())
+            val state = testJson.decodeFromString<BuyerVeggieRoundStateResponse>(stateRes.body())
+            assertEquals(closedRound.id, state.round?.id)
+            assertEquals(VeggieRoundStatus.CLOSED, state.round?.status)
+            assertEquals(1, state.pendingClosedRounds.size)
+            assertEquals(1, state.items.size)
+
+            // Supplier can save draft prices on the CLOSED round even while a newer OPEN round exists
+            val draftReq = BuyerSaveDraftSettlementRequest(
+                roundId = closedRound.id,
+                buyerOperationFeeCents = 750L,
+                productSettlements = listOf(
+                    BuyerProductPriceDraft(productId = "vp-conc-1", marketUnitPriceCents = 600L, totalSpentCents = 1200L)
+                )
+            )
+            val draftRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/buyer/veggie/round/draft-settlement"))
+                    .header("Cookie", buyerCookie)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(testJson.encodeToString(BuyerSaveDraftSettlementRequest.serializer(), draftReq)))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, draftRes.statusCode())
+        } finally {
+            isolatedServer.stop()
+            Thread.sleep(200)
+        }
+    }
 }
 

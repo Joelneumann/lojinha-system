@@ -224,6 +224,18 @@ class VeggieServicesJvmTest {
             val nextMondayLater = LocalDateTime(2026, 4, 27, 8, 5, 0).toInstant(utc).toEpochMilliseconds()
             assertFalse(scheduler.evaluateAndAutoOpenIfDue(nextMondayLater, utc))
             assertEquals(1, veggieRepo.getAllRounds().size)
+
+            // 7. Re-open Week 18 on Tuesday, close it (CLOSED, awaiting late supplier prices),
+            //    then advance to Week 19 Monday 2026-05-04 at 08:01 UTC -> CLOSED Week 18 must NOT block Week 19!
+            val tuesday = LocalDateTime(2026, 4, 28, 10, 0, 0).toInstant(utc).toEpochMilliseconds()
+            val manualWeek18 = veggieRepo.openNewRound(15_00L, 25_00L, tuesday)
+            assertTrue(veggieRepo.closeRound(manualWeek18.id, tuesday + 1000L))
+
+            val week19Monday = LocalDateTime(2026, 5, 4, 8, 1, 0).toInstant(utc).toEpochMilliseconds()
+            assertTrue(scheduler.evaluateAndAutoOpenIfDue(week19Monday, utc))
+            assertEquals(3, veggieRepo.getAllRounds().size)
+            assertEquals(1, veggieRepo.getAllRounds().count { it.status == VeggieRoundStatus.OPEN })
+            assertEquals(1, veggieRepo.getAllRounds().count { it.status == VeggieRoundStatus.CLOSED })
         } finally {
             db.close()
         }

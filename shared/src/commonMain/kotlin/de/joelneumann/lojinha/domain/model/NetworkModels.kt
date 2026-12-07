@@ -134,7 +134,8 @@ data class BuyerVeggieRoundStateResponse(
     val round: VeggieOrderRound? = null,
     val items: List<BuyerVeggieProductRowDto> = emptyList(),
     val buyerOperationFeeCents: Long = 0L,
-    val ordersChangedSinceLastPdf: Boolean = false
+    val ordersChangedSinceLastPdf: Boolean = false,
+    val pendingClosedRounds: List<VeggieOrderRound> = emptyList()
 )
 
 @Serializable

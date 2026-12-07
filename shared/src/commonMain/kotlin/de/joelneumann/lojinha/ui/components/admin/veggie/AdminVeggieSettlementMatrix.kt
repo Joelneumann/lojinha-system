@@ -122,6 +122,7 @@ fun AdminVeggieSettlementMatrix(
     onUpdateTransporterUser: (String?) -> Unit,
     onCloseRound: () -> Unit,
     onReopenRound: () -> Unit,
+    canReopenRound: Boolean = true,
     onSaveDraft: ((onSuccess: (() -> Unit)?) -> Unit),
     onExecuteSettlement: () -> Unit,
     onDeleteRound: (() -> Unit)? = null,
@@ -476,12 +477,13 @@ fun AdminVeggieSettlementMatrix(
                                             onReopenRound()
                                         }
                                     },
-                                    enabled = !isSaving,
+                                    enabled = !isSaving && canReopenRound,
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
-                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = PrimaryNavy)
+                                    val reopenTint = if (canReopenRound) PrimaryNavy else TextSecondaryMuted
+                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = reopenTint)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.reopenRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                                    Text(strings.reopenRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = reopenTint)
                                 }
 
                                 if (entries.isEmpty()) {

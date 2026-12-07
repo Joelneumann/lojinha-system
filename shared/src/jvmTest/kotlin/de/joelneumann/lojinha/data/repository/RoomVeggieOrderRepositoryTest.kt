@@ -948,4 +948,46 @@ class RoomVeggieOrderRepositoryTest {
             conn.close()
         }
     }
+
+    @Test
+    fun testOpenNewRound_allowedWhenClosedRoundsExist_andReopenBlockedWhenOpenExists() = runTest {
+        userRepo.saveUser(User(id = "u-alice", name = "Alice", balance = 10_000L))
+        veggieRepo.saveVeggieProduct(
+            VeggieProduct(id = "vp-tom", name = "Tomato", unitTypeId = "unit-kg", estimatedPriceCents = 10_00L, isActive = true)
+        )
+        val alice = userRepo.getUserById("u-alice")!!
+
+        // Open and close Round 1 (awaiting supplier prices)
+        val round1 = veggieRepo.openNewRound(500L, 1000L, 1_776_600_000_000L)
+        assertTrue(veggieRepo.saveCustomerOrder(round1.id, alice, mapOf("vp-tom" to 2000L)))
+        assertTrue(veggieRepo.closeRound(round1.id, 1_776_610_000_000L))
+
+        // Opening Round 2 should succeed even though Round 1 is CLOSED (not yet settled)
+        val round2 = veggieRepo.openNewRound(500L, 1000L, 1_776_700_000_000L)
+        assertNotEquals(round1.id, round2.id)
+        assertEquals(VeggieRoundStatus.OPEN, round2.status)
+
+        // Calling openNewRound while Round 2 is OPEN returns existing Round 2
+        val round2Again = veggieRepo.openNewRound(500L, 1000L, 1_776_705_000_000L)
+        assertEquals(round2.id, round2Again.id)
+
+        // getActiveOrLatestRound prioritizes OPEN Round 2 over CLOSED Round 1
+        assertEquals(round2.id, veggieRepo.getActiveOrLatestRound()?.id)
+
+        // Reopening CLOSED Round 1 while Round 2 is OPEN must be blocked
+        assertFalse(veggieRepo.reopenRound(round1.id))
+
+        // Settling CLOSED Round 1 while Round 2 is OPEN succeeds and leaves Round 2 OPEN
+        veggieRepo.executeRoundSettlement(
+            roundId = round1.id,
+            buyerOperationFeeCents = 500L,
+            transportFeeCents = 1000L,
+            transporterUserId = null,
+            productSettlements = listOf(VeggieRoundProductSettlement(round1.id, "vp-tom", 800L, 1600L)),
+            actualQuantitiesByEntryId = emptyMap(),
+            settledAt = 1_776_710_000_000L
+        )
+        assertEquals(VeggieRoundStatus.SETTLED, veggieRepo.getRoundById(round1.id)?.status)
+        assertEquals(VeggieRoundStatus.OPEN, veggieRepo.getRoundById(round2.id)?.status)
+    }
 }

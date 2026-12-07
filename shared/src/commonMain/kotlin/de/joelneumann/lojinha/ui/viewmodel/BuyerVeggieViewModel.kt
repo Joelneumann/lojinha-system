@@ -37,6 +37,9 @@ class BuyerVeggieViewModel(
     private val _roundState = MutableStateFlow<BuyerVeggieRoundStateResponse?>(null)
     val roundState: StateFlow<BuyerVeggieRoundStateResponse?> = _roundState.asStateFlow()
 
+    private val _selectedPendingRoundId = MutableStateFlow<String?>(null)
+    val selectedPendingRoundId: StateFlow<String?> = _selectedPendingRoundId.asStateFlow()
+
     private val _historyRounds = MutableStateFlow<List<BuyerVeggieRoundStateResponse>>(emptyList())
     val historyRounds: StateFlow<List<BuyerVeggieRoundStateResponse>> = _historyRounds.asStateFlow()
 
@@ -110,6 +113,13 @@ class BuyerVeggieViewModel(
 
     fun updateHistorySearchQuery(query: String) {
         _historySearchQuery.value = query
+    }
+
+    fun selectPendingRound(roundId: String) {
+        if (_selectedPendingRoundId.value == roundId) return
+        _selectedPendingRoundId.value = roundId
+        clearDirtyTracking()
+        loadState(forceSyncDrafts = true)
     }
 
     fun selectHistoryRound(roundId: String?) {
@@ -191,8 +201,14 @@ class BuyerVeggieViewModel(
             }
             try {
                 val previousRound = _roundState.value?.round
-                val newState = repository.getRoundState()
+                val requestedId = _selectedPendingRoundId.value
+                val newState = repository.getRoundState(requestedId)
                 _roundState.value = newState
+                if (newState.round?.status == VeggieRoundStatus.CLOSED) {
+                    _selectedPendingRoundId.value = newState.round.id
+                } else if (newState.pendingClosedRounds.isEmpty()) {
+                    _selectedPendingRoundId.value = null
+                }
                 if (_isErrorFeedback.value && _feedbackMessage.value != null && previousRound == null) {
                     _feedbackMessage.value = null
                     _isErrorFeedback.value = false

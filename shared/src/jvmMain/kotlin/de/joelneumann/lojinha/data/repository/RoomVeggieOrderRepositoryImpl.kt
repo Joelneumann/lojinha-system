@@ -164,9 +164,9 @@ class RoomVeggieOrderRepositoryImpl(
         transportFeeCents: Long,
         openedAt: Long
     ): VeggieOrderRound = mutationMutex.withLock {
-        val existingActive = veggieOrderDao.getActiveRound()
-        if (existingActive != null) {
-            return@withLock existingActive.toDomain()
+        val existingOpen = veggieOrderDao.getOpenRound()
+        if (existingOpen != null) {
+            return@withLock existingOpen.toDomain()
         }
 
         val now = if (openedAt > 0L) openedAt else currentTimeMillis()
@@ -221,10 +221,10 @@ class RoomVeggieOrderRepositoryImpl(
             return@withLock false
         }
 
-        // Ensure no other round is currently active
-        val active = veggieOrderDao.getActiveRound()
-        if (active != null && active.id != roundId) {
-            AppLogger.warn(TAG, "Cannot reopen veggie round '$roundId': active round '${active.id}' already exists")
+        // Ensure no other round is currently OPEN (CLOSED rounds awaiting settlement are allowed)
+        val openRound = veggieOrderDao.getOpenRound()
+        if (openRound != null && openRound.id != roundId) {
+            AppLogger.warn(TAG, "Cannot reopen veggie round '$roundId': open round '${openRound.id}' already exists")
             return@withLock false
         }
 

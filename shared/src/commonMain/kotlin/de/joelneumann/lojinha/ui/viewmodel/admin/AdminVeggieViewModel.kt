@@ -100,6 +100,9 @@ class AdminVeggieViewModel(
     private val _pagedSettledRounds = MutableStateFlow<List<VeggieOrderRound>>(emptyList())
     val pagedSettledRounds: StateFlow<List<VeggieOrderRound>> = _pagedSettledRounds.asStateFlow()
 
+    private val _unsettledRounds = MutableStateFlow<List<VeggieOrderRound>>(emptyList())
+    val unsettledRounds: StateFlow<List<VeggieOrderRound>> = _unsettledRounds.asStateFlow()
+
     private val _activeRound = MutableStateFlow<VeggieOrderRound?>(null)
     val activeRound: StateFlow<VeggieOrderRound?> = _activeRound.asStateFlow()
 
@@ -236,7 +239,16 @@ class AdminVeggieViewModel(
                     nowMillis = currentTimeMillis()
                 )
 
-                val currentActive = allRounds.firstOrNull { it.status != VeggieRoundStatus.SETTLED }
+                val unsettled = allRounds
+                    .filter { it.status != VeggieRoundStatus.SETTLED }
+                    .sortedWith(
+                        compareBy<VeggieOrderRound> { if (it.status == VeggieRoundStatus.OPEN) 0 else 1 }
+                            .thenByDescending { it.openedAt }
+                    )
+                _unsettledRounds.value = unsettled
+
+                val previouslySelectedId = _selectedRound.value?.id
+                val currentActive = unsettled.find { it.id == previouslySelectedId } ?: unsettled.firstOrNull()
                 _activeRound.value = currentActive
 
                 val editingId = _editingPastRound.value?.id
@@ -755,6 +767,15 @@ class AdminVeggieViewModel(
             transporterUserId = payload.transporterUserId,
             timestamp = currentTimeMillis()
         )
+    }
+
+    fun selectUnsettledRound(roundId: String) {
+        val target = _unsettledRounds.value.find { it.id == roundId } ?: return
+        _editingPastRound.value = null
+        _activeRound.value = target
+        activeScope.launch {
+            loadRoundDetailsInternal(target, resetDraft = true)
+        }
     }
 
     fun openNewRound() {

@@ -1273,4 +1273,30 @@ class AdminVeggieViewModelTest {
         assertTrue(successCalled)
         assertNull(vm.errorMessage.value)
     }
+
+    @Test
+    fun unsettledRoundsListsOpenFirstThenClosed_andSelectUnsettledRoundSwitchesActiveRound() = runTest {
+        val (veggieRepo, userRepo) = setupTestFixture()
+        val closedRound = VeggieOrderRound(
+            id = "round-closed-1",
+            openedAt = 500L,
+            closedAt = 800L,
+            status = VeggieRoundStatus.CLOSED
+        )
+        veggieRepo.rounds.add(closedRound)
+
+        val vm = AdminVeggieViewModel(veggieOrderRepository = veggieRepo, userRepository = userRepo, coroutineScope = this)
+        advanceUntilIdle()
+
+        assertEquals(2, vm.unsettledRounds.value.size)
+        assertEquals(VeggieRoundStatus.OPEN, vm.unsettledRounds.value[0].status)
+        assertEquals("round-closed-1", vm.unsettledRounds.value[1].id)
+        assertEquals(VeggieRoundStatus.OPEN, vm.activeRound.value?.status)
+
+        vm.selectUnsettledRound("round-closed-1")
+        advanceUntilIdle()
+
+        assertEquals("round-closed-1", vm.activeRound.value?.id)
+        assertEquals("round-closed-1", vm.selectedRound.value?.id)
+    }
 }

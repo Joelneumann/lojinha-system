@@ -121,9 +121,14 @@ class HttpBuyerVeggieRepository(
     private val client: BuyerNetworkClient
 ) : BuyerVeggieRepository {
 
-    override suspend fun getRoundState(): BuyerVeggieRoundStateResponse {
+    override suspend fun getRoundState(roundId: String?): BuyerVeggieRoundStateResponse {
         return try {
-            val response = client.httpClient.get(client.resolveUrl("/api/buyer/veggie/state"))
+            val path = if (roundId.isNullOrBlank()) {
+                "/api/buyer/veggie/state"
+            } else {
+                "/api/buyer/veggie/state?roundId=$roundId"
+            }
+            val response = client.httpClient.get(client.resolveUrl(path))
             if (!response.status.isSuccess()) {
                 error("Failed to fetch buyer veggie state: ${response.status}")
             }

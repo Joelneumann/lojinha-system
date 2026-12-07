@@ -6,7 +6,7 @@ import de.joelneumann.lojinha.domain.model.BuyerVeggieRoundStateResponse
 import kotlinx.coroutines.flow.Flow
 
 interface BuyerVeggieRepository {
-    suspend fun getRoundState(): BuyerVeggieRoundStateResponse
+    suspend fun getRoundState(roundId: String? = null): BuyerVeggieRoundStateResponse
     suspend fun getRoundHistory(): BuyerVeggieHistoryResponse = BuyerVeggieHistoryResponse()
     suspend fun saveDraftSettlement(request: BuyerSaveDraftSettlementRequest): Boolean
     suspend fun logout()

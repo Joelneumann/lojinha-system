@@ -17,12 +17,17 @@ class BuyerVeggieViewModelTest {
 
     private class FakeBuyerVeggieRepository(
         var currentState: BuyerVeggieRoundStateResponse,
-        var historyResponse: BuyerVeggieHistoryResponse = BuyerVeggieHistoryResponse()
+        var historyResponse: BuyerVeggieHistoryResponse = BuyerVeggieHistoryResponse(),
+        var statesByRoundId: Map<String, BuyerVeggieRoundStateResponse> = emptyMap()
     ) : BuyerVeggieRepository {
         val dataChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         var lastSavedRequest: BuyerSaveDraftSettlementRequest? = null
+        var lastRequestedRoundId: String? = null
 
-        override suspend fun getRoundState(): BuyerVeggieRoundStateResponse = currentState
+        override suspend fun getRoundState(roundId: String?): BuyerVeggieRoundStateResponse {
+            lastRequestedRoundId = roundId
+            return if (roundId != null) statesByRoundId[roundId] ?: currentState else currentState
+        }
 
         override suspend fun getRoundHistory(): BuyerVeggieHistoryResponse = historyResponse
 
@@ -206,5 +211,34 @@ class BuyerVeggieViewModelTest {
         assertEquals(1200L, pdfReq?.buyerOperationFeeCents)
         assertEquals(650L, pdfReq?.productSettlements?.first()?.marketUnitPriceCents)
         assertEquals(1950L, pdfReq?.productSettlements?.first()?.totalSpentCents)
+    }
+
+    @Test
+    fun selectPendingRoundSwitchesBetweenMultipleClosedRounds() = runBlocking {
+        val round1 = VeggieOrderRound(id = "r1", openedAt = 1000L, closedAt = 1500L, status = VeggieRoundStatus.CLOSED)
+        val round2 = VeggieOrderRound(id = "r2", openedAt = 2000L, closedAt = 2500L, status = VeggieRoundStatus.CLOSED)
+        val state2 = BuyerVeggieRoundStateResponse(
+            round = round2,
+            items = listOf(BuyerVeggieProductRowDto(productId = "p2", name = "Potatoes", unitAbbreviation = "kg", totalOrderedScaled = 4000L)),
+            pendingClosedRounds = listOf(round2, round1)
+        )
+        val state1 = BuyerVeggieRoundStateResponse(
+            round = round1,
+            items = listOf(BuyerVeggieProductRowDto(productId = "p1", name = "Carrots", unitAbbreviation = "kg", totalOrderedScaled = 2000L)),
+            pendingClosedRounds = listOf(round2, round1)
+        )
+        val repo = FakeBuyerVeggieRepository(
+            currentState = state2,
+            statesByRoundId = mapOf("r1" to state1, "r2" to state2)
+        )
+        val vm = BuyerVeggieViewModel(repo, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+
+        assertEquals("r2", vm.roundState.value?.round?.id)
+        assertEquals(2, vm.roundState.value?.pendingClosedRounds?.size)
+
+        vm.selectPendingRound("r1")
+        assertEquals("r1", repo.lastRequestedRoundId)
+        assertEquals("r1", vm.roundState.value?.round?.id)
+        assertEquals("Carrots", vm.roundState.value?.items?.single()?.name)
     }
 }
