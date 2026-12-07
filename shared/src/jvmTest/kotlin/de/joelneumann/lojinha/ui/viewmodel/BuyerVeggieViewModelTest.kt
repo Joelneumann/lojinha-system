@@ -264,4 +264,34 @@ class BuyerVeggieViewModelTest {
         vm.selectPendingRound("r2")
         assertNull(vm.selectedPendingRoundId.value)
     }
+
+    @Test
+    fun settlingViewedRoundClearsItsDraftWhenFallingBackToAnotherClosedRound() = runBlocking {
+        val round1 = VeggieOrderRound(id = "r1", openedAt = 1000L, closedAt = 1500L, status = VeggieRoundStatus.CLOSED)
+        val round2 = VeggieOrderRound(id = "r2", openedAt = 2000L, closedAt = 2500L, status = VeggieRoundStatus.CLOSED)
+        val state1 = BuyerVeggieRoundStateResponse(
+            round = round1,
+            items = listOf(BuyerVeggieProductRowDto(productId = "p1", name = "Carrots", unitAbbreviation = "kg", totalOrderedScaled = 2000L)),
+            pendingClosedRounds = listOf(round2, round1)
+        )
+        val state2AfterSettle = BuyerVeggieRoundStateResponse(
+            round = round2,
+            items = listOf(BuyerVeggieProductRowDto(productId = "p2", name = "Potatoes", unitAbbreviation = "kg", totalOrderedScaled = 4000L)),
+            pendingClosedRounds = listOf(round2)
+        )
+        val repo = FakeBuyerVeggieRepository(currentState = state1)
+        val clearedIds = mutableListOf<String>()
+        val vm = BuyerVeggieViewModel(
+            repository = repo,
+            coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            onClearDraft = { clearedIds.add(it) }
+        )
+
+        assertEquals("r1", vm.roundState.value?.round?.id)
+        repo.currentState = state2AfterSettle
+        vm.loadState(forceSyncDrafts = false)
+
+        assertEquals("r2", vm.roundState.value?.round?.id)
+        assertTrue("r1" in clearedIds)
+    }
 }

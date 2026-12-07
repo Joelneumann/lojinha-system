@@ -117,9 +117,6 @@ fun AdminVeggieTabScreen(
         onUnsavedStateChanged(hasUnsavedSettlementChanges)
     }
 
-    val hasAnyOpenOrClosedRound = remember(rounds) {
-        rounds.any { it.status == VeggieRoundStatus.OPEN || it.status == VeggieRoundStatus.CLOSED }
-    }
     val hasOpenRound = remember(unsettledRounds) {
         unsettledRounds.any { it.status == VeggieRoundStatus.OPEN }
     }
@@ -539,9 +536,18 @@ fun AdminVeggieTabScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val weekCounts = remember(unsettledRounds) {
+                                unsettledRounds.groupingBy { IsoWeekUtils.fromEpochMillis(it.openedAt) }.eachCount()
+                            }
                             unsettledRounds.forEach { roundItem ->
                                 val isSelected = roundItem.id == activeRound?.id
                                 val weekInfo = remember(roundItem.openedAt) { IsoWeekUtils.fromEpochMillis(roundItem.openedAt) }
+                                val hasDuplicateWeek = (weekCounts[weekInfo] ?: 0) > 1
+                                val weekLabel = if (hasDuplicateWeek) {
+                                    "W${weekInfo.weekOfYear} · ${weekInfo.isoYear} (${Formatting.formatTimestamp(roundItem.openedAt, currentLanguage)})"
+                                } else {
+                                    "W${weekInfo.weekOfYear} · ${weekInfo.isoYear}"
+                                }
                                 val isOpen = roundItem.status == VeggieRoundStatus.OPEN
                                 val statusColor = if (isOpen) ColorSuccessEmerald else ColorWarningAmber
                                 val statusLabel = if (isOpen) {
@@ -573,7 +579,7 @@ fun AdminVeggieTabScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = "W${weekInfo.weekOfYear} · ${weekInfo.isoYear}",
+                                            text = weekLabel,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = PrimaryNavy

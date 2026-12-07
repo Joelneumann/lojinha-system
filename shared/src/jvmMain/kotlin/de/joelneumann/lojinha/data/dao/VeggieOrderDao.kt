@@ -86,19 +86,6 @@ interface VeggieOrderDao {
     @Query("SELECT * FROM veggie_order_rounds WHERE status = 'OPEN' ORDER BY openedAt DESC LIMIT 1")
     suspend fun getOpenRound(): VeggieOrderRoundEntity?
 
-    @Query("SELECT * FROM veggie_order_rounds WHERE status = 'CLOSED' ORDER BY COALESCE(closedAt, openedAt) DESC")
-    suspend fun getPendingClosedRounds(): List<VeggieOrderRoundEntity>
-
-    @Query(
-        """
-        SELECT * FROM veggie_order_rounds
-        WHERE status != 'SETTLED'
-        ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, openedAt DESC
-        LIMIT 1
-        """
-    )
-    fun getActiveRoundFlow(): Flow<VeggieOrderRoundEntity?>
-
     @Query(
         """
         SELECT * FROM veggie_order_rounds

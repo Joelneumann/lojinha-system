@@ -990,4 +990,45 @@ class RoomVeggieOrderRepositoryTest {
         assertEquals(VeggieRoundStatus.SETTLED, veggieRepo.getRoundById(round1.id)?.status)
         assertEquals(VeggieRoundStatus.OPEN, veggieRepo.getRoundById(round2.id)?.status)
     }
+
+    @Test
+    fun testSettlingOlderClosedRoundAfterNewerSettledRoundPreservesNewerCatalogPrice() = runTest {
+        userRepo.saveUser(User(id = "u-alice", name = "Alice", balance = 100_00L))
+        val alice = userRepo.getUserById("u-alice")!!
+
+        veggieRepo.saveUnitType(VeggieUnitType(id = "u-kg", name = "kg", allowDecimals = true))
+        veggieRepo.saveVeggieProduct(VeggieProduct(id = "vp-tom", name = "Tomato", unitTypeId = "u-kg", estimatedPriceCents = 500L))
+
+        val round1 = veggieRepo.openNewRound(0L, 0L, 1_776_600_000_000L)
+        assertTrue(veggieRepo.saveCustomerOrder(round1.id, alice, mapOf("vp-tom" to 1000L)))
+        assertTrue(veggieRepo.closeRound(round1.id, 1_776_610_000_000L))
+
+        val round2 = veggieRepo.openNewRound(0L, 0L, 1_776_700_000_000L)
+        assertTrue(veggieRepo.saveCustomerOrder(round2.id, alice, mapOf("vp-tom" to 1000L)))
+        assertTrue(veggieRepo.closeRound(round2.id, 1_776_710_000_000L))
+
+        // Settle newer Round 2 first at 900 cents/kg
+        veggieRepo.executeRoundSettlement(
+            roundId = round2.id,
+            buyerOperationFeeCents = 0L,
+            transportFeeCents = 0L,
+            transporterUserId = null,
+            productSettlements = listOf(VeggieRoundProductSettlement(round2.id, "vp-tom", 900L, 900L)),
+            actualQuantitiesByEntryId = emptyMap(),
+            settledAt = 1_776_720_000_000L
+        )
+        assertEquals(900L, veggieRepo.getVeggieProductById("vp-tom")?.estimatedPriceCents)
+
+        // Settle older Round 1 afterwards at 600 cents/kg -> must NOT overwrite newer 900 cents/kg
+        veggieRepo.executeRoundSettlement(
+            roundId = round1.id,
+            buyerOperationFeeCents = 0L,
+            transportFeeCents = 0L,
+            transporterUserId = null,
+            productSettlements = listOf(VeggieRoundProductSettlement(round1.id, "vp-tom", 600L, 600L)),
+            actualQuantitiesByEntryId = emptyMap(),
+            settledAt = 1_776_730_000_000L
+        )
+        assertEquals(900L, veggieRepo.getVeggieProductById("vp-tom")?.estimatedPriceCents)
+    }
 }

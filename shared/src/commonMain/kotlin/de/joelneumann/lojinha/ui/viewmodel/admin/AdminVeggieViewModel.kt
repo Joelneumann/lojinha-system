@@ -371,23 +371,21 @@ class AdminVeggieViewModel(
         _hasUnsavedSettlementChanges.value = false
         val editing = _editingPastRound.value
         if (editing != null) {
-            activeScope.launch {
+            loadJob?.cancel()
+            loadJob = activeScope.launch {
                 loadRoundDetailsInternal(editing, resetDraft = true)
             }
             return
         }
         val active = _activeRound.value
         if (active != null) {
-            activeScope.launch {
+            loadJob?.cancel()
+            loadJob = activeScope.launch {
                 loadRoundDetailsInternal(active, resetDraft = true)
             }
         } else {
             clearSelectedRoundState()
         }
-    }
-
-    fun selectRound(roundId: String, switchToRoundTab: Boolean = true) {
-        openPastRoundForEditing(roundId)
     }
 
     private suspend fun loadRoundDetailsInternal(round: VeggieOrderRound, resetDraft: Boolean) {
@@ -786,11 +784,10 @@ class AdminVeggieViewModel(
             _hasUnsavedSettlementChanges.value = false
         }
         _editingPastRound.value = null
-        _activeRound.value = target
-        _selectedRound.value = target
         loadJob?.cancel()
         loadJob = activeScope.launch {
             loadRoundDetailsInternal(target, resetDraft = true)
+            _activeRound.value = target
         }
     }
 
@@ -813,7 +810,6 @@ class AdminVeggieViewModel(
                     openedAt = currentTimeMillis()
                 )
                 _currentSubTab.value = AdminVeggieSubTab.ACTIVE_ROUND
-                _selectedRound.value = newRound
                 loadData(preserveDraftEdits = false)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

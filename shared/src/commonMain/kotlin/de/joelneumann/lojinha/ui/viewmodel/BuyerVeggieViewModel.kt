@@ -116,8 +116,9 @@ class BuyerVeggieViewModel(
     }
 
     fun selectPendingRound(roundId: String) {
-        if (_selectedPendingRoundId.value == roundId) return
+        if (_isSaving.value || _selectedPendingRoundId.value == roundId) return
         _selectedPendingRoundId.value = roundId
+        _feedbackMessage.value = null
         clearDirtyTracking()
         loadState(forceSyncDrafts = true)
     }
@@ -300,6 +301,10 @@ class BuyerVeggieViewModel(
 
     private fun applyServerDrafts(state: BuyerVeggieRoundStateResponse) {
         val round = state.round
+        val prevClosedId = lastClosedRoundId
+        if (prevClosedId != null && prevClosedId != round?.id && state.pendingClosedRounds.none { it.id == prevClosedId }) {
+            onClearDraft?.invoke(prevClosedId)
+        }
         if (round == null || round.status != VeggieRoundStatus.CLOSED) {
             // Only clear localStorage draft when the round is settled/gone (round == null),
             // NOT when an Admin temporarily reopens a CLOSED round to OPEN.

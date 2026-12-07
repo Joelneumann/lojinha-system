@@ -850,8 +850,11 @@ class RoomVeggieOrderRepositoryImpl(
         )
 
         // Only update catalog estimated prices on initial settlement so historical round corrections
-        // do not overwrite current catalog prices.
-        val catalogUpdates = if (previousRound.status != VeggieRoundStatus.SETTLED) {
+        // or out-of-order settlement of older closed rounds do not overwrite newer catalog prices.
+        val hasNewerSettledRound = veggieOrderDao.getAllRounds().any {
+            it.status == VeggieRoundStatus.SETTLED.name && it.openedAt > previousRound.openedAt
+        }
+        val catalogUpdates = if (previousRound.status != VeggieRoundStatus.SETTLED && !hasNewerSettledRound) {
             calculationResult.catalogPriceUpdates
         } else {
             emptyMap()

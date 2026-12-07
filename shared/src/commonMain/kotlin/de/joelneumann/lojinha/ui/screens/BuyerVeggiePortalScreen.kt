@@ -443,6 +443,9 @@ fun BuyerVeggiePortalScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = PrimaryNavy
                                 )
+                                val weekCounts = remember(state.pendingClosedRounds) {
+                                    state.pendingClosedRounds.groupingBy { IsoWeekUtils.fromEpochMillis(it.openedAt) }.eachCount()
+                                }
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -451,13 +454,20 @@ fun BuyerVeggiePortalScreen(
                                         val pendingWeek = remember(pendingRound.openedAt) {
                                             IsoWeekUtils.fromEpochMillis(pendingRound.openedAt)
                                         }
+                                        val hasDuplicateWeek = (weekCounts[pendingWeek] ?: 0) > 1
+                                        val chipLabel = if (hasDuplicateWeek) {
+                                            "${strings.weekOfYearLabel(pendingWeek.weekOfYear, pendingWeek.isoYear)} (${Formatting.formatTimestamp(pendingRound.openedAt, currentLanguage)})"
+                                        } else {
+                                            strings.weekOfYearLabel(pendingWeek.weekOfYear, pendingWeek.isoYear)
+                                        }
                                         val isSelected = pendingRound.id == state.round?.id
                                         FilterChip(
                                             selected = isSelected,
+                                            enabled = !isSaving,
                                             onClick = { viewModel.selectPendingRound(pendingRound.id) },
                                             label = {
                                                 Text(
-                                                    text = strings.weekOfYearLabel(pendingWeek.weekOfYear, pendingWeek.isoYear),
+                                                    text = chipLabel,
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                                 )
                                             },
