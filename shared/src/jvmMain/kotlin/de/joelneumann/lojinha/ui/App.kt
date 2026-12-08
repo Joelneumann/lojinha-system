@@ -63,6 +63,7 @@ fun App(
     settingsRepository: SettingsRepository? = null,
     adminNoteRepository: AdminNoteRepository? = null,
     shoppingListRepository: ShoppingListRepository? = null,
+    diningHallCategoryRepository: DiningHallCategoryRepository? = null,
     veggieOrderRepository: VeggieOrderRepository? = null,
     showExitAuthDialog: Boolean = false,
     onDismissExitAuthDialog: () -> Unit = {},
@@ -167,6 +168,9 @@ fun App(
                 de.joelneumann.lojinha.data.service.DataChangeNotifier.ChangeScope(adminOnly = true)
             )
         }
+    }
+    val effectiveDiningHallCategoryRepo = diningHallCategoryRepository ?: remember {
+        de.joelneumann.lojinha.data.repository.RoomDiningHallCategoryRepositoryImpl(database.diningHallCategoryDao())
     }
     val effectiveVeggieRepo = veggieOrderRepository ?: remember {
         de.joelneumann.lojinha.data.repository.RoomVeggieOrderRepositoryImpl(
@@ -446,7 +450,12 @@ fun App(
                             AdminProductsViewModel(effectiveProductRepo, effectiveSettingsRepo)
                         }
                         val adminShoppingListViewModel = remember {
-                            AdminShoppingListViewModel(effectiveShoppingListRepo, effectiveProductRepo, effectiveAdminNoteRepo)
+                            AdminShoppingListViewModel(
+                                effectiveShoppingListRepo,
+                                effectiveProductRepo,
+                                effectiveAdminNoteRepo,
+                                effectiveDiningHallCategoryRepo
+                            )
                         }
                         val adminUsersViewModel = remember {
                             AdminUsersViewModel(effectiveUserRepo, effectiveTransactionRepo, effectiveSettingsRepo)

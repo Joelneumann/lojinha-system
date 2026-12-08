@@ -813,6 +813,10 @@ object GermanStrings : AppStrings {
     override val shoppingListDeleteItemTooltip = "Eintrag löschen"
     override val shoppingListDragHandleTooltip = "Ziehen zum Sortieren"
     override val shoppingListInvalidQuantityError = "Bitte eine gültige Menge eingeben."
+    override val shoppingListSortByCategoryBtn = "Nach Kategorie sortieren"
+    override val shoppingListSortByCategoryTitle = "Speisesaal-Einträge nach Kategorie sortieren"
+    override val shoppingListSortByCategoryMsg =
+        "Dadurch werden Lojinha-Einträge zuerst (in ihrer aktuellen Reihenfolge) platziert und alle Speisesaal-Einträge nach Kategorie und Name sortiert. Die manuelle Reihenfolge der Speisesaal-Einträge wird ersetzt."
 
     // Veggie Order System & Customer Network Portal
     override fun sysNoteVeggieOrder(week: String, year: String): String = "Gemüsebestellung (KW $week/$year)"

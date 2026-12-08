@@ -2,6 +2,7 @@ package de.joelneumann.lojinha.ui.viewmodel.admin
 
 import de.joelneumann.lojinha.domain.model.*
 import de.joelneumann.lojinha.domain.repository.AdminNoteRepository
+import de.joelneumann.lojinha.domain.repository.DiningHallCategoryRepository
 import de.joelneumann.lojinha.domain.repository.ProductRepository
 import de.joelneumann.lojinha.domain.repository.ShoppingListRepository
 import kotlinx.coroutines.Dispatchers
@@ -424,5 +425,79 @@ class AdminShoppingListViewModelTest {
         vm.persistCurrentOrder()
 
         assertNull(vm.errorMessage.value, "CancellationException must not set errorMessage")
+    }
+
+    private class FakeDiningHallCategoryRepository(
+        categories: List<DiningHallCategory> = emptyList()
+    ) : DiningHallCategoryRepository {
+        val categoriesFlow = MutableStateFlow(categories)
+        override fun getCategoriesFlow(): Flow<List<DiningHallCategory>> = categoriesFlow
+        override suspend fun getAllCategories(): List<DiningHallCategory> = categoriesFlow.value
+        override suspend fun addCategory(category: DiningHallCategory) {}
+        override suspend fun renameCategory(id: String, newName: String) {}
+        override suspend fun updateCategoriesOrder(categories: List<DiningHallCategory>) {}
+        override suspend fun deleteCategory(id: String) {}
+    }
+
+    @Test
+    fun testSortDiningHallItemsByCategoryPlacesLojinhaFirstAndRespectsConfiguredOrder() = runTest {
+        val shoppingRepo = FakeShoppingListRepository()
+        shoppingRepo.itemsFlow.value = listOf(
+            ShoppingListItem(id = "d-uncat", name = "Zucchini", quantity = "2", source = ShoppingListSource.DINING_HALL, category = null, sortOrder = 0, lastExportedName = "Zucchini", lastExportedQuantity = "2", isConfirmedForCurrentExport = false),
+            ShoppingListItem(id = "l-1", name = "Club Mate", quantity = "10", source = ShoppingListSource.LOJINHA, category = null, sortOrder = 1),
+            ShoppingListItem(id = "d-extra-b", name = "Soap", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "Zebra Extras", sortOrder = 2),
+            ShoppingListItem(id = "d-cat2-b", name = "Água", quantity = "3", source = ShoppingListSource.DINING_HALL, category = "Bebidas", sortOrder = 3),
+            ShoppingListItem(id = "l-2", name = "Almonds", quantity = "500g", source = ShoppingListSource.LOJINHA, category = null, sortOrder = 4),
+            ShoppingListItem(id = "d-cat1", name = "Sabão", quantity = "2", source = ShoppingListSource.DINING_HALL, category = "Limpeza", sortOrder = 5),
+            ShoppingListItem(id = "d-cat2-a", name = "Abacaxi Suco", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "bebidas", sortOrder = 6),
+            ShoppingListItem(id = "d-extra-a", name = "Broom", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "Alpha Extras", sortOrder = 7)
+        )
+        // Configured order: Limpeza (0), Bebidas (1) — even though Bebidas is alphabetically earlier
+        val categoryRepo = FakeDiningHallCategoryRepository(
+            listOf(
+                DiningHallCategory(id = "c1", name = "Limpeza", sortOrder = 0),
+                DiningHallCategory(id = "c2", name = "Bebidas", sortOrder = 1)
+            )
+        )
+
+        val vm = AdminShoppingListViewModel(shoppingRepo, FakeProductRepository(), diningHallCategoryRepository = categoryRepo)
+        vm.sortDiningHallItemsByCategory()
+
+        // Lojinha items stay first in original relative order (Club Mate, Almonds),
+        // followed by Limpeza (Sabão), Bebidas (Abacaxi Suco, Água), extra categories (Alpha Extras, Zebra Extras), Uncategorized (Zucchini)
+        assertEquals(
+            listOf("l-1", "l-2", "d-cat1", "d-cat2-a", "d-cat2-b", "d-extra-a", "d-extra-b", "d-uncat"),
+            vm.items.value.map { it.id }
+        )
+        assertEquals((0..7).toList(), vm.items.value.map { it.sortOrder })
+        assertEquals(
+            listOf("l-1", "l-2", "d-cat1", "d-cat2-a", "d-cat2-b", "d-extra-a", "d-extra-b", "d-uncat"),
+            shoppingRepo.itemsFlow.value.map { it.id }
+        )
+        // Must not show a status toast and must preserve review status on unadjusted items
+        assertNull(vm.statusMessage.value)
+        assertTrue(vm.items.value.first { it.id == "d-uncat" }.isPendingReview)
+    }
+
+    @Test
+    fun testSortDiningHallItemsByCategoryRollsBackOnFailureAndHandlesNoDiningHallItems() = runTest {
+        val shoppingRepo = FakeShoppingListRepository()
+        shoppingRepo.itemsFlow.value = listOf(
+            ShoppingListItem(id = "l-1", name = "Club Mate", quantity = "10", source = ShoppingListSource.LOJINHA, sortOrder = 0)
+        )
+        val vm = AdminShoppingListViewModel(shoppingRepo, FakeProductRepository())
+        // No Dining Hall items -> no-op
+        vm.sortDiningHallItemsByCategory()
+        assertEquals(listOf("l-1"), vm.items.value.map { it.id })
+
+        // Add Dining Hall items and fail write -> must roll back
+        shoppingRepo.itemsFlow.value = listOf(
+            ShoppingListItem(id = "d-1", name = "Zucchini", quantity = "2", source = ShoppingListSource.DINING_HALL, category = null, sortOrder = 0),
+            ShoppingListItem(id = "d-2", name = "Apple", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "Fruit", sortOrder = 1)
+        )
+        shoppingRepo.failNextWrite = true
+        vm.sortDiningHallItemsByCategory()
+        assertEquals(listOf("d-1", "d-2"), vm.items.value.map { it.id })
+        assertNotNull(vm.errorMessage.value)
     }
 }

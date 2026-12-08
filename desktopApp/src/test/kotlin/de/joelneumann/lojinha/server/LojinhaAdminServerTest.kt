@@ -2377,6 +2377,18 @@ class LojinhaAdminServerTest {
             override suspend fun getSettings(): SystemSettings = dhSettings
             override suspend fun updateSettings(settings: SystemSettings, notifyDataChanged: Boolean) {}
         }
+        val dhCategories = listOf(
+            DiningHallCategory(id = "cat-1", name = "Limpeza", sortOrder = 0),
+            DiningHallCategory(id = "cat-2", name = "Bebidas", sortOrder = 1)
+        )
+        val isolatedCategoryRepo = object : DiningHallCategoryRepository {
+            override fun getCategoriesFlow(): Flow<List<DiningHallCategory>> = flowOf(dhCategories)
+            override suspend fun getAllCategories(): List<DiningHallCategory> = dhCategories
+            override suspend fun addCategory(category: DiningHallCategory) {}
+            override suspend fun renameCategory(id: String, newName: String) {}
+            override suspend fun updateCategoriesOrder(categories: List<DiningHallCategory>) {}
+            override suspend fun deleteCategory(id: String) {}
+        }
         val isolatedServer = LojinhaAdminServer(
             productRepository = fakeProductRepo,
             userRepository = fakeUserRepo,
@@ -2385,6 +2397,7 @@ class LojinhaAdminServerTest {
             settingsRepository = dhSettingsRepo,
             shoppingListRepository = isolatedShoppingRepo,
             diningHallMasterRepository = isolatedMasterRepo,
+            diningHallCategoryRepository = isolatedCategoryRepo,
             port = isolatedPort,
             sessionStoreFile = null
         )
@@ -2456,6 +2469,42 @@ class LojinhaAdminServerTest {
                 HttpResponse.BodyHandlers.ofString()
             )
             assertEquals(403, deleteLojinhaAttempt.statusCode())
+
+            // Admin categories endpoint rejects Dining Hall session and succeeds for Admin session
+            val dhCatAttempt = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/admin/shopping-list/dining-hall-categories"))
+                    .header("Cookie", dhCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(401, dhCatAttempt.statusCode())
+
+            val adminLogin = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/login"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"admin","password":"AdminSecret#99"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, adminLogin.statusCode())
+            val adminCookie = adminLogin.headers().allValues("Set-Cookie")
+                .first { it.startsWith("lojinha_admin_session=") }
+                .substringBefore(";")
+
+            val adminCatRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/admin/shopping-list/dining-hall-categories"))
+                    .header("Cookie", adminCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, adminCatRes.statusCode())
+            val fetchedCats = testJson.decodeFromString<List<DiningHallCategory>>(adminCatRes.body())
+            assertEquals(listOf("Limpeza", "Bebidas"), fetchedCats.map { it.name })
         } finally {
             isolatedServer.stop()
             Thread.sleep(200)

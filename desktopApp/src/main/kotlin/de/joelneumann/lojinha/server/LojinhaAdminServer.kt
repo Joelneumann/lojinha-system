@@ -1068,6 +1068,16 @@ class LojinhaAdminServer(
                             }
                         }
 
+                        get("/dining-hall-categories") {
+                            if (!call.checkAdminAuth(settingsRepository)) return@get
+                            executeRoute(call, "list dining hall categories") {
+                                val repo = diningHallCategoryRepository ?: database?.let {
+                                    de.joelneumann.lojinha.data.repository.RoomDiningHallCategoryRepositoryImpl(it.diningHallCategoryDao())
+                                }
+                                call.respond(repo?.getAllCategories() ?: emptyList())
+                            }
+                        }
+
                         post {
                             if (!call.checkAdminAuth(settingsRepository)) return@post
                             executeRoute(call, "add or update item") {

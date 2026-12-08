@@ -2,14 +2,17 @@ package de.joelneumann.lojinha.ui.viewmodel.admin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.joelneumann.lojinha.domain.model.DiningHallCategory
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.domain.repository.AdminNoteRepository
+import de.joelneumann.lojinha.domain.repository.DiningHallCategoryRepository
 import de.joelneumann.lojinha.domain.repository.ProductRepository
 import de.joelneumann.lojinha.domain.repository.ShoppingListRepository
 import de.joelneumann.lojinha.ui.i18n.I18n
+import de.joelneumann.lojinha.ui.utils.ACCENT_INSENSITIVE_COMPARATOR
 import de.joelneumann.lojinha.ui.utils.containsIgnoreAccents
 import de.joelneumann.lojinha.ui.utils.currentTimeMillis
 import de.joelneumann.lojinha.ui.utils.filterAndRankProducts
@@ -45,11 +48,15 @@ data class ShoppingListModalRequest(
 class AdminShoppingListViewModel(
     private val shoppingListRepository: ShoppingListRepository,
     private val productRepository: ProductRepository,
-    private val adminNoteRepository: AdminNoteRepository? = null
+    private val adminNoteRepository: AdminNoteRepository? = null,
+    private val diningHallCategoryRepository: DiningHallCategoryRepository? = null
 ) : ViewModel() {
 
     private val _items = MutableStateFlow<List<ShoppingListItem>>(emptyList())
     val items: StateFlow<List<ShoppingListItem>> = _items.asStateFlow()
+
+    private val _diningHallCategories = MutableStateFlow<List<DiningHallCategory>>(emptyList())
+    val diningHallCategories: StateFlow<List<DiningHallCategory>> = _diningHallCategories.asStateFlow()
 
     private val _products = MutableStateFlow<List<Product>>(emptyList())
     val products: StateFlow<List<Product>> = _products.asStateFlow()
@@ -80,6 +87,7 @@ class AdminShoppingListViewModel(
 
     private var itemsJob: Job? = null
     private var productsJob: Job? = null
+    private var categoriesJob: Job? = null
 
     init {
         loadData()
@@ -111,6 +119,23 @@ class AdminShoppingListViewModel(
                 throw e
             } catch (e: Exception) {
                 AppLogger.error(TAG, "Failed to load products: ${e.message}", e)
+            }
+        }
+
+        categoriesJob?.cancel()
+        if (diningHallCategoryRepository != null) {
+            categoriesJob = viewModelScope.launch {
+                try {
+                    diningHallCategoryRepository.getCategoriesFlow().collect { list ->
+                        _diningHallCategories.value = list.sortedWith(
+                            compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt }
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.error(TAG, "Failed to load Dining Hall categories: ${e.message}", e)
+                }
             }
         }
     }
@@ -339,6 +364,70 @@ class AdminShoppingListViewModel(
                 _errorMessage.value = e.message
                 loadData()
             }
+        }
+    }
+
+    fun sortDiningHallItemsByCategory() {
+        val current = _items.value
+        val diningHallItems = current.filter { it.source == ShoppingListSource.DINING_HALL }
+        if (diningHallItems.isEmpty()) return
+
+        val lojinhaItems = current.filter { it.source == ShoppingListSource.LOJINHA }
+        val configuredOrderMap = buildMap<String, Int> {
+            _diningHallCategories.value
+                .sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
+                .forEach { cat ->
+                    val key = cat.name.trim().lowercase()
+                    if (key.isNotEmpty() && key !in this) {
+                        put(key, size)
+                    }
+                }
+        }
+
+        val sortedDiningHall = diningHallItems.sortedWith { a, b ->
+            val catA = a.category?.trim()?.ifBlank { null }
+            val catB = b.category?.trim()?.ifBlank { null }
+            val rankA = catA?.lowercase()?.let { configuredOrderMap[it] }
+            val rankB = catB?.lowercase()?.let { configuredOrderMap[it] }
+
+            val tierA = when {
+                rankA != null -> 0
+                catA != null -> 1
+                else -> 2
+            }
+            val tierB = when {
+                rankB != null -> 0
+                catB != null -> 1
+                else -> 2
+            }
+            if (tierA != tierB) return@sortedWith tierA.compareTo(tierB)
+
+            if (tierA == 0 && rankA != rankB) {
+                return@sortedWith rankA!!.compareTo(rankB!!)
+            }
+            if (tierA == 1) {
+                val catCmp = ACCENT_INSENSITIVE_COMPARATOR.compare(catA!!, catB!!)
+                if (catCmp != 0) return@sortedWith catCmp
+            }
+
+            val nameCmp = ACCENT_INSENSITIVE_COMPARATOR.compare(a.name, b.name)
+            if (nameCmp != 0) return@sortedWith nameCmp
+
+            val createdCmp = a.createdAt.compareTo(b.createdAt)
+            if (createdCmp != 0) return@sortedWith createdCmp
+
+            a.id.compareTo(b.id)
+        }
+
+        val reindexed = (lojinhaItems + sortedDiningHall).mapIndexed { idx, item ->
+            item.copy(sortOrder = idx)
+        }
+        if (reindexed == current) return
+
+        val previousItems = current
+        _items.value = reindexed
+        runOptimisticMutation("sort dining hall items by category", previousItems) {
+            shoppingListRepository.updateItemsOrder(reindexed)
         }
     }
 

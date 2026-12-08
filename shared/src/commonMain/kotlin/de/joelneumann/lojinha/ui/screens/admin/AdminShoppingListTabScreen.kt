@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -100,6 +101,7 @@ fun AdminShoppingListTabScreen(
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+    var showSortByCategoryConfirm by remember { mutableStateOf(false) }
     var pendingDeleteDiningHallItem by remember { mutableStateOf<ShoppingListItem?>(null) }
 
     // Drag-and-drop state
@@ -172,15 +174,15 @@ fun AdminShoppingListTabScreen(
         mutableStateOf(-1)
     }
 
-    LaunchedEffect(focusTrigger, pendingModal, showClearAllConfirm, showExportApprovalDialog, errorMessage) {
-        if (pendingModal == null && !showClearAllConfirm && !showExportApprovalDialog && errorMessage == null) {
+    LaunchedEffect(focusTrigger, pendingModal, showClearAllConfirm, showSortByCategoryConfirm, showExportApprovalDialog, errorMessage) {
+        if (pendingModal == null && !showClearAllConfirm && !showSortByCategoryConfirm && !showExportApprovalDialog && errorMessage == null) {
             searchFocusRequester.safeRequestFocus()
         }
     }
 
-    LaunchedEffect(onRegisterPageScroller, showClearAllConfirm, showExportApprovalDialog, errorMessage) {
+    LaunchedEffect(onRegisterPageScroller, showClearAllConfirm, showSortByCategoryConfirm, showExportApprovalDialog, errorMessage) {
         onRegisterPageScroller?.invoke { isDown ->
-            if (!showClearAllConfirm && !showExportApprovalDialog && pendingDeleteDiningHallItem == null && errorMessage == null) {
+            if (!showClearAllConfirm && !showSortByCategoryConfirm && !showExportApprovalDialog && pendingDeleteDiningHallItem == null && errorMessage == null) {
                 coroutineScope.launch {
                     if (isDown) listState.pageDown() else listState.pageUp()
                 }
@@ -254,7 +256,7 @@ fun AdminShoppingListTabScreen(
                     detectTapGestures(onTap = { focusManager.clearFocus() })
                 }
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && !showClearAllConfirm && !showExportApprovalDialog && errorMessage == null) {
+                    if (event.type == KeyEventType.KeyDown && !showClearAllConfirm && !showSortByCategoryConfirm && !showExportApprovalDialog && errorMessage == null) {
                         when (event.key) {
                             Key.PageDown -> {
                                 coroutineScope.launch { listState.pageDown() }
@@ -373,6 +375,38 @@ fun AdminShoppingListTabScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
+                    }
+                }
+
+                if (sourceFilter != ShoppingListSourceFilter.LOJINHA && diningHallCount > 0) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            showSortByCategoryConfirm = true
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DividerBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = SurfaceWhite,
+                            contentColor = PrimaryNavy
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.shoppingListSortByCategoryBtn,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -752,6 +786,21 @@ fun AdminShoppingListTabScreen(
                 viewModel.clearAllItems()
             },
             confirmButtonColor = ColorDangerCrimson
+        )
+    }
+
+    if (showSortByCategoryConfirm) {
+        ConfirmationDialog(
+            title = strings.shoppingListSortByCategoryTitle,
+            message = strings.shoppingListSortByCategoryMsg,
+            confirmText = strings.confirm,
+            cancelText = strings.cancel,
+            onDismiss = { showSortByCategoryConfirm = false },
+            onConfirm = {
+                showSortByCategoryConfirm = false
+                viewModel.sortDiningHallItemsByCategory()
+            },
+            confirmButtonColor = AccentNavy
         )
     }
 

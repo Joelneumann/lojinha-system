@@ -1032,6 +1032,44 @@ class HttpShoppingListRepository(private val client: AdminNetworkClient) : Shopp
     }
 }
 
+class HttpAdminDiningHallCategoryRepository(private val client: AdminNetworkClient) : DiningHallCategoryRepository {
+    override fun getCategoriesFlow(): Flow<List<DiningHallCategory>> = flow {
+        emit(getAllCategories())
+    }
+
+    override suspend fun getAllCategories(): List<DiningHallCategory> {
+        val response = try {
+            client.httpClient.get(client.resolveUrl("/api/admin/shopping-list/dining-hall-categories")) {
+                client.run { appendAdminAuth() }
+            }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            KioskConnectionMonitor.reportNetworkFailure(client.baseUrl)
+            throw e
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("getAllCategories failed with status ${response.status}")
+        }
+        return response.body()
+    }
+
+    override suspend fun addCategory(category: DiningHallCategory) {
+        throw UnsupportedOperationException("Category mutations are only available in the Dining Hall portal")
+    }
+
+    override suspend fun renameCategory(id: String, newName: String) {
+        throw UnsupportedOperationException("Category mutations are only available in the Dining Hall portal")
+    }
+
+    override suspend fun updateCategoriesOrder(categories: List<DiningHallCategory>) {
+        throw UnsupportedOperationException("Category mutations are only available in the Dining Hall portal")
+    }
+
+    override suspend fun deleteCategory(id: String) {
+        throw UnsupportedOperationException("Category mutations are only available in the Dining Hall portal")
+    }
+}
+
 class HttpVeggieOrderRepository(private val client: AdminNetworkClient) : VeggieOrderRepository {
     override fun getUnitTypesFlow(): Flow<List<VeggieUnitType>> = flow {
         emit(getAllUnitTypes())
