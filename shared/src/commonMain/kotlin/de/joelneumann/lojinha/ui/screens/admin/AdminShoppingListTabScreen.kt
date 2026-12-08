@@ -49,7 +49,6 @@ import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
-import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.ui.components.admin.AdminCountPill
 import de.joelneumann.lojinha.ui.components.admin.shoppinglist.ShoppingListExportApprovalDialog
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
@@ -774,7 +773,6 @@ fun AdminShoppingListTabScreen(
     if (showExportApprovalDialog) {
         ShoppingListExportApprovalDialog(
             items = items,
-            productsById = productsById,
             activeSourceFilter = sourceFilter.toSourceOrNull(),
             onDismiss = { viewModel.dismissExportApprovalDialog() },
             onConfirmExport = { selectedScope ->
@@ -978,15 +976,9 @@ private fun ShoppingListRowCard(
 ) {
     val strings = I18n.current
     val focusManager = LocalFocusManager.current
-    val unitType = linkedProduct?.unitType
-    val unitLabel = when (unitType) {
-        UnitType.PIECE -> strings.unitPieceBadge
-        UnitType.WEIGHT -> "kg"
-        null -> null
-    }
 
-    val editableQty = remember(item.id, item.quantity, unitType) {
-        AdminShoppingListViewModel.extractEditableNumericPart(item.quantity, unitType)
+    val editableQty = remember(item.id, item.quantity) {
+        item.quantity.trim()
     }
 
     var nameField by remember(item.id, item.name) {
@@ -1011,7 +1003,7 @@ private fun ShoppingListRowCard(
 
     val commitIfChanged = { confirm: Boolean ->
         val validName = nameField.text.trim().ifBlank { item.name }
-        val normalizedQty = AdminShoppingListViewModel.normalizeInlineQuantity(qtyField.text, unitType)
+        val normalizedQty = AdminShoppingListViewModel.normalizeInlineQuantity(qtyField.text)
         if (nameField.text.isBlank()) {
             nameField = TextFieldValue(item.name)
         }
@@ -1020,7 +1012,7 @@ private fun ShoppingListRowCard(
         }
         val effectiveQty = normalizedQty ?: item.quantity
         val hasTextChanges = validName != item.name ||
-            (normalizedQty != null && normalizedQty != (AdminShoppingListViewModel.normalizeInlineQuantity(item.quantity, unitType) ?: item.quantity))
+            (normalizedQty != null && normalizedQty != item.quantity.trim())
         if (hasTextChanges || (confirm && normalizedQty != null)) {
             onUpdateInPlace(validName, effectiveQty, confirm)
         }
@@ -1110,46 +1102,25 @@ private fun ShoppingListRowCard(
     }
 
     val qtyBox: @Composable (Modifier) -> Unit = { mod ->
-        Row(
-            modifier = mod,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            InlineSelectAllTextField(
-                value = qtyField,
-                onValueChange = { newVal ->
-                    if (AdminShoppingListViewModel.isAllowedQuantityText(newVal.text, unitType)) {
-                        qtyField = newVal
-                    }
-                },
-                onCommit = { confirm -> commitIfChanged(confirm) },
-                onCancel = resetFieldsAndClearFocus,
-                onEnterAction = {
-                    commitIfChanged(true)
-                    onTabQuantity(false)
-                },
-                onTabNavigate = onTabQuantity,
-                textStyle = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryNavy
-                ),
-                selectAllOnFocus = true,
-                focusRequester = qtyFocusRequester,
-                modifier = Modifier.weight(1f)
-            )
-
-            if (unitLabel != null) {
-                Text(
-                    text = unitLabel,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondaryMuted,
-                    maxLines = 1,
-                    modifier = Modifier.width(34.dp)
-                )
-            }
-        }
+        InlineSelectAllTextField(
+            value = qtyField,
+            onValueChange = { qtyField = it },
+            onCommit = { confirm -> commitIfChanged(confirm) },
+            onCancel = resetFieldsAndClearFocus,
+            onEnterAction = {
+                commitIfChanged(true)
+                onTabQuantity(false)
+            },
+            onTabNavigate = onTabQuantity,
+            textStyle = TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryNavy
+            ),
+            selectAllOnFocus = true,
+            focusRequester = qtyFocusRequester,
+            modifier = mod
+        )
     }
 
     val sourcePill: @Composable () -> Unit = {

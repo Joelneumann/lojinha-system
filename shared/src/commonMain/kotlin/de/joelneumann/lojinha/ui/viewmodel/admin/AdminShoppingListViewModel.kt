@@ -16,7 +16,6 @@ import de.joelneumann.lojinha.ui.utils.filterAndRankProducts
 import de.joelneumann.lojinha.ui.utils.generateUuid
 import de.joelneumann.lojinha.ui.utils.sortedByAccentInsensitive
 import de.joelneumann.lojinha.util.AppLogger
-import kotlin.math.round
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -267,12 +266,11 @@ class AdminShoppingListViewModel(
         confirm: Boolean = false
     ) {
         val current = _items.value.find { it.id == id } ?: return
-        val unitType = current.productId?.let { _productsById.value[it]?.unitType }
         val cleanName = newName.trim().ifBlank { current.name }
-        val normalizedNewQty = normalizeInlineQuantity(newQuantity, unitType) ?: current.quantity
-        val normalizedCurrentQty = normalizeInlineQuantity(current.quantity, unitType) ?: current.quantity
+        val normalizedNewQty = normalizeInlineQuantity(newQuantity) ?: current.quantity
+        val currentQtyTrimmed = current.quantity.trim()
 
-        val qtyTextActuallyChanged = normalizedNewQty != normalizedCurrentQty
+        val qtyTextActuallyChanged = normalizedNewQty != currentQtyTrimmed
         val nameChanged = cleanName != current.name
         val contentChanged = nameChanged || qtyTextActuallyChanged
         val shouldConfirm = confirm || contentChanged
@@ -424,87 +422,21 @@ class AdminShoppingListViewModel(
     companion object {
         private const val TAG = "AdminShoppingListViewModel"
 
-        fun isAllowedQuantityText(text: String, unitType: UnitType?): Boolean {
-            return when (unitType) {
-                UnitType.PIECE -> text.all { it.isDigit() }
-                UnitType.WEIGHT -> {
-                    var sepCount = 0
-                    text.all { ch ->
-                        if (ch.isDigit()) {
-                            true
-                        } else if (ch == '.' || ch == ',') {
-                            sepCount++
-                            sepCount <= 1
-                        } else {
-                            false
-                        }
-                    }
-                }
-                null -> true
-            }
+        @Suppress("UNUSED_PARAMETER")
+        fun isAllowedQuantityText(text: String, unitType: UnitType? = null): Boolean = true
+
+        @Suppress("UNUSED_PARAMETER")
+        fun extractEditableNumericPart(rawQuantity: String, unitType: UnitType? = null): String {
+            return rawQuantity.trim()
         }
 
-        fun extractEditableNumericPart(rawQuantity: String, unitType: UnitType?): String {
-            val trimmed = rawQuantity.trim()
-            return when (unitType) {
-                UnitType.PIECE -> trimmed.takeWhile { it.isDigit() }.ifBlank { trimmed }
-                UnitType.WEIGHT -> {
-                    val lower = trimmed.lowercase()
-                    when {
-                        lower.endsWith("kg") -> trimmed.dropLast(2).trim()
-                        lower.endsWith("g") -> {
-                            val grams = lower.dropLast(1).trim().replace(',', '.').toDoubleOrNull()
-                            if (grams != null) {
-                                (grams / 1000.0).toString().trimEnd('0').trimEnd('.').replace('.', ',')
-                            } else {
-                                trimmed
-                            }
-                        }
-                        else -> trimmed
-                    }
-                }
-                null -> trimmed
-            }
-        }
-
-        fun formatQuantityInput(rawInput: String, product: Product?): String? {
+        fun formatQuantityInput(rawInput: String, product: Product? = null): String? {
             return normalizeInlineQuantity(rawInput, product?.unitType)
         }
 
-        fun normalizeInlineQuantity(rawInput: String, unitType: UnitType?): String? {
-            val trimmed = rawInput.trim()
-            if (trimmed.isBlank()) return null
-
-            return when (unitType) {
-                UnitType.PIECE -> {
-                    val digits = trimmed.takeWhile { it.isDigit() }
-                    val qty = digits.toLongOrNull() ?: return null
-                    if (qty <= 0L) return null
-                    qty.toString()
-                }
-                UnitType.WEIGHT -> {
-                    val lower = trimmed.lowercase()
-                    val kgValue = when {
-                        lower.endsWith("kg") -> lower.dropLast(2).trim().replace(',', '.').toDoubleOrNull()
-                        lower.endsWith("g") -> lower.dropLast(1).trim().replace(',', '.').toDoubleOrNull()?.div(1000.0)
-                        else -> trimmed.replace(',', '.').toDoubleOrNull()
-                    } ?: return null
-                    if (!kgValue.isFinite() || kgValue <= 0.0) return null
-                    val millis = round(kgValue * 1000.0).toLong()
-                    if (millis <= 0L) return null
-                    val whole = millis / 1000L
-                    val rem = millis % 1000L
-                    if (rem == 0L) {
-                        whole.toString()
-                    } else {
-                        "$whole,${rem.toString().padStart(3, '0').trimEnd('0')}"
-                    }
-                }
-                null -> {
-                    val numeric = trimmed.replace(',', '.').toDoubleOrNull()
-                    if (numeric != null && numeric <= 0.0) null else trimmed
-                }
-            }
+        @Suppress("UNUSED_PARAMETER")
+        fun normalizeInlineQuantity(rawInput: String, unitType: UnitType? = null): String? {
+            return rawInput.trim().ifBlank { null }
         }
     }
 }

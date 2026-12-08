@@ -204,15 +204,14 @@ class AdminShoppingListViewModelTest {
         assertNull(customModal.product)
         assertEquals("Mate", customModal.customName)
 
-        // Quantity character filtering by unit type
+        // Quantity character filtering allows arbitrary text regardless of unit type
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("123", UnitType.PIECE))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("12.5", UnitType.PIECE))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("12a", UnitType.PIECE))
+        assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("12.5", UnitType.PIECE))
+        assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2 boxes", UnitType.PIECE))
 
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2,5", UnitType.WEIGHT))
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2.5", UnitType.WEIGHT))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("2,5.1", UnitType.WEIGHT))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("2kg", UnitType.WEIGHT))
+        assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("500g + 2kg", UnitType.WEIGHT))
 
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2 packs", null))
     }
@@ -239,14 +238,14 @@ class AdminShoppingListViewModelTest {
         assertFalse(vm.items.value.first { it.id == "1" }.isPendingReview)
         assertTrue(vm.items.value.first { it.id == "2" }.isPendingReview)
 
-        // Focus-loss without text changes (even with legacy unit suffix in baseline) must NOT mark item edited
+        // Focus-loss without text changes must NOT mark item edited
         val milkWithLegacy = Product(id = "p-milk", name = "Milk", basePrice = 100L, unitType = UnitType.PIECE)
         val repo2 = FakeShoppingListRepository()
         repo2.itemsFlow.value = listOf(
             ShoppingListItem(id = "m1", productId = "p-milk", name = "Milk", quantity = "10 Stk.", sortOrder = 0, lastExportedName = "Milk", lastExportedQuantity = "10 Stk.", isConfirmedForCurrentExport = false)
         )
         val vm2 = AdminShoppingListViewModel(repo2, FakeProductRepository(listOf(milkWithLegacy)))
-        vm2.updateItemInPlace("m1", "Milk", "10", confirm = false)
+        vm2.updateItemInPlace("m1", "Milk", "10 Stk.", confirm = false)
         assertTrue(vm2.items.value.first().isPendingReview, "Unchanged quantity on blur must remain unadjusted")
     }
 
@@ -310,14 +309,32 @@ class AdminShoppingListViewModelTest {
     }
 
     @Test
-    fun testWeightQuantityAlwaysInterpretedAsKilograms() = runTest {
-        assertEquals("25", AdminShoppingListViewModel.normalizeInlineQuantity("25", UnitType.WEIGHT))
-        assertEquals("25,5", AdminShoppingListViewModel.normalizeInlineQuantity("25.5", UnitType.WEIGHT))
-        assertEquals("120", AdminShoppingListViewModel.normalizeInlineQuantity("120", UnitType.WEIGHT))
-        assertEquals("0,25", AdminShoppingListViewModel.normalizeInlineQuantity("0,25", UnitType.WEIGHT))
-        assertEquals("0,5", AdminShoppingListViewModel.normalizeInlineQuantity("500g", UnitType.WEIGHT))
-        assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("0", UnitType.WEIGHT))
-        assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("", UnitType.WEIGHT))
+    fun testArbitraryQuantityAcceptedAcrossAllProductTypes() = runTest {
+        for (unitType in listOf(UnitType.PIECE, UnitType.WEIGHT, null)) {
+            assertEquals("25", AdminShoppingListViewModel.normalizeInlineQuantity("25", unitType))
+            assertEquals("25.5", AdminShoppingListViewModel.normalizeInlineQuantity(" 25.5 ", unitType))
+            assertEquals("2 boxes", AdminShoppingListViewModel.normalizeInlineQuantity("2 boxes", unitType))
+            assertEquals("500g", AdminShoppingListViewModel.normalizeInlineQuantity("500g", unitType))
+            assertEquals("0", AdminShoppingListViewModel.normalizeInlineQuantity("0", unitType))
+            assertEquals("1 pac. com 7,5kg", AdminShoppingListViewModel.normalizeInlineQuantity("  1 pac. com 7,5kg  ", unitType))
+            assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("", unitType))
+            assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("   ", unitType))
+        }
+
+        val pieceProduct = Product(id = "p-piece", name = "Soda", basePrice = 200L, unitType = UnitType.PIECE, stockQuantity = 5L)
+        val weightProduct = Product(id = "p-weight", name = "Apples", basePrice = 300L, unitType = UnitType.WEIGHT, stockQuantity = 1000L)
+        val repo = FakeShoppingListRepository()
+        val vm = AdminShoppingListViewModel(repo, FakeProductRepository(listOf(pieceProduct, weightProduct)))
+
+        assertTrue(vm.confirmModalAdd("Soda", "2 crates (24x)", pieceProduct, null, null, removeNote = false))
+        assertTrue(vm.confirmModalAdd("Apples", "500g + 2kg", weightProduct, null, null, removeNote = false))
+
+        assertEquals("2 crates (24x)", vm.items.value.first { it.productId == "p-piece" }.quantity)
+        assertEquals("500g + 2kg", vm.items.value.first { it.productId == "p-weight" }.quantity)
+
+        val sodaId = vm.items.value.first { it.productId == "p-piece" }.id
+        vm.updateItemInPlace(sodaId, "Soda", "3 packs", confirm = true)
+        assertEquals("3 packs", vm.items.value.first { it.id == sodaId }.quantity)
     }
 
     @Test
