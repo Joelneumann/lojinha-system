@@ -143,8 +143,12 @@ Exported files include:
    ```csv
    id;userId;userNameSnapshot;timestamp;message
    ```
-6. **`veggie_products.csv`**: Veggie catalog (`id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;separateBuyerPdfPacking;isActive;isDeleted;deliveryUnitTypeId`).
-7. **`veggie_orders.csv`**: Veggie order rounds, entries, and per-product settlements (`roundId;isoYear;weekOfYear;openedAt;closedAt;settledAt;status;buyerOperationFee;transportFee;transporterUserId;entryId;userId;userName;veggieProductId;veggieName;unitName;allowDecimals;orderedQuantity;actualQuantity;marketUnitPrice;productTotalSpent;effectiveUnitPrice;finalItemTotal;deliveryUnitName;deliveryAllowDecimals`).
+6. **`product_stock_adjustments.csv`**: Manual inventory adjustments and initial stock baselines:
+   ```csv
+   id;productId;timestamp;deltaQuantity;resultingQuantity;note
+   ```
+7. **`veggie_products.csv`**: Veggie catalog (`id;name;description;estimatedPrice;unitTypeId;unitTypeName;allowDecimals;imageFileName;excludeFromBuyerPdf;separateBuyerPdfPacking;isActive;isDeleted;deliveryUnitTypeId`).
+8. **`veggie_orders.csv`**: Veggie order rounds, entries, and per-product settlements (`roundId;isoYear;weekOfYear;openedAt;closedAt;settledAt;status;buyerOperationFee;transportFee;transporterUserId;entryId;userId;userName;veggieProductId;veggieName;unitName;allowDecimals;orderedQuantity;actualQuantity;marketUnitPrice;productTotalSpent;effectiveUnitPrice;finalItemTotal;deliveryUnitName;deliveryAllowDecimals`).
 
 ---
 
