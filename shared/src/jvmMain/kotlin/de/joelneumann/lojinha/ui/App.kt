@@ -63,9 +63,11 @@ fun App(
     settingsRepository: SettingsRepository? = null,
     adminNoteRepository: AdminNoteRepository? = null,
     shoppingListRepository: ShoppingListRepository? = null,
+    diningHallCategoryRepository: DiningHallCategoryRepository? = null,
     veggieOrderRepository: VeggieOrderRepository? = null,
     showExitAuthDialog: Boolean = false,
-    onDismissExitAuthDialog: () -> Unit = {}
+    onDismissExitAuthDialog: () -> Unit = {},
+    onRegisterShutdownCleanup: ((() -> Unit) -> Unit)? = null
 ) {
     val candidateUrls = remember(serverPort) {
         val urls = mutableListOf("http://localhost:$serverPort")
@@ -141,6 +143,14 @@ fun App(
         val listener = { autoBackupScheduler.triggerDataChangeBackup() }
         de.joelneumann.lojinha.data.service.DataChangeNotifier.addListener(listener)
         autoBackupScheduler.startScheduler()
+        onRegisterShutdownCleanup?.invoke {
+            de.joelneumann.lojinha.data.service.DataChangeNotifier.removeListener(listener)
+            kotlinx.coroutines.runBlocking {
+                autoBackupScheduler.stopAndAwait()
+            }
+            currencyRateService.close()
+            scaleService.close()
+        }
         onDispose {
             de.joelneumann.lojinha.data.service.DataChangeNotifier.removeListener(listener)
             autoBackupScheduler.stopScheduler()
@@ -158,6 +168,9 @@ fun App(
                 de.joelneumann.lojinha.data.service.DataChangeNotifier.ChangeScope(adminOnly = true)
             )
         }
+    }
+    val effectiveDiningHallCategoryRepo = diningHallCategoryRepository ?: remember {
+        de.joelneumann.lojinha.data.repository.RoomDiningHallCategoryRepositoryImpl(database.diningHallCategoryDao())
     }
     val effectiveVeggieRepo = veggieOrderRepository ?: remember {
         de.joelneumann.lojinha.data.repository.RoomVeggieOrderRepositoryImpl(
@@ -437,7 +450,12 @@ fun App(
                             AdminProductsViewModel(effectiveProductRepo, effectiveSettingsRepo)
                         }
                         val adminShoppingListViewModel = remember {
-                            AdminShoppingListViewModel(effectiveShoppingListRepo, effectiveProductRepo, effectiveAdminNoteRepo)
+                            AdminShoppingListViewModel(
+                                effectiveShoppingListRepo,
+                                effectiveProductRepo,
+                                effectiveAdminNoteRepo,
+                                effectiveDiningHallCategoryRepo
+                            )
                         }
                         val adminUsersViewModel = remember {
                             AdminUsersViewModel(effectiveUserRepo, effectiveTransactionRepo, effectiveSettingsRepo)

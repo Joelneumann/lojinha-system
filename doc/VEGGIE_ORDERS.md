@@ -48,8 +48,8 @@ Defined in [`VeggieModels.kt`](../shared/src/commonMain/kotlin/de/joelneumann/lo
 ### Round States (`VeggieRoundStatus`)
 | Status | Description |
 |---|---|
-| `OPEN` | Customers can place, update, or cancel orders in the Customer Network Portal. |
-| `CLOSED` | Ordering is closed for customers. Admin can adjust entries, export Supplier PDF, save draft settlements, or reopen to `OPEN`. |
+| `OPEN` | Customers can place, update, or cancel orders in the Customer Network Portal. At most one round can be `OPEN` at a time. |
+| `CLOSED` | Ordering is closed for customers. Multiple `CLOSED` rounds awaiting settlement can coexist alongside one `OPEN` round. Admin can switch between unsettled rounds, adjust entries, export Supplier PDF, save draft settlements, or reopen to `OPEN` (when no other round is currently `OPEN`). |
 | `SETTLED` | Finalized. Customer balances and transporter credit are committed to the `transactions` ledger. Can be re-settled to issue differential corrections. |
 
 ### Automatic Weekly Opening
@@ -121,9 +121,10 @@ For the dedicated produce supplier role (configured with `buyerLoginName` — de
 
 * **Authentication:** Issues an `HttpOnly` session cookie (`lojinha_buyer_session`) via `POST /api/login` using the configured `buyerLoginName` (case/accent-insensitive; reserved alongside `"Admin"` against all user names and nicknames) and logs out via `POST /api/buyer/logout`. Changing either `buyerLoginName` or `buyerPasswordHash` immediately revokes active Supplier sessions. Supplier sessions cannot access Admin or Customer data (transport fees, transporter user, and non-packed customer identities are stripped from supplier payloads).
 * **Closed-Round Shopping View (`GET /api/buyer/veggie/state`):**
-  * Shows aggregated item quantities when the current round is `CLOSED` (excluding items with `excludeFromBuyerPdf = true`), highlighting missing or zero product prices.
+  * Returns `pendingClosedRounds` alongside the selected round (accepts optional `?roundId=` query parameter, defaulting to the most recently closed pending round), allowing the supplier to switch between multiple pending `CLOSED` rounds.
+  * Shows aggregated item quantities when the selected round is `CLOSED` (excluding items with `excludeFromBuyerPdf = true`), highlighting missing or zero product prices.
   * Displays an outdated-PDF banner whenever orders change after the supplier's last PDF download (`ordersUpdatedAt > buyerPortalPdfExportedAt`).
 * **Supplier PDF Export (`GET /api/buyer/veggie/round/buyer-pdf`):**
-  * Downloads the localized Supplier Shopping List PDF and records `buyerPortalPdfExportedAt`.
+  * Downloads the localized Supplier Shopping List PDF (accepts optional `?roundId=` query parameter) and records `buyerPortalPdfExportedAt`.
 * **Draft Market Prices & Supplier Fee (`POST /api/buyer/veggie/round/draft-settlement`):**
   * Allows the supplier to enter and save `marketUnitPriceCents`, `totalSpentCents`, and `buyerOperationFeeCents` while at the market; saved values sync live via `/api/buyer/events` and `/api/admin/events` (SSE) into the Admin Settlement Matrix.

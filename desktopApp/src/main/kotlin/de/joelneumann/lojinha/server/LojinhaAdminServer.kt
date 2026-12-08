@@ -116,7 +116,8 @@ class LojinhaAdminServer(
     private val SESSION_DURATION_MS = 8 * 60 * 60 * 1000L // 8 hours
     private val PERSISTENT_CUSTOMER_SESSION_DURATION_MS = 90L * 24 * 60 * 60 * 1000L // 90 days
     private val SLIDING_RENEWAL_PERSIST_INTERVAL_MS = 60 * 60 * 1000L // 1 hour
-    private val MAX_LOGIN_ATTEMPTS_PER_TIER = 5
+    private val MAX_ACCOUNT_LOGIN_ATTEMPTS_PER_TIER = 5
+    private val MAX_IP_LOGIN_ATTEMPTS_PER_TIER = 25
     private val RATE_LIMIT_RESET_MS = 30 * 60 * 1000L // 30 minutes idle resets failure counter
     private val MAX_RATE_LIMIT_ENTRIES = 10_000
     private val MAX_SSE_CONNECTIONS = 100
@@ -213,7 +214,17 @@ class LojinhaAdminServer(
         return null
     }
 
-    private fun recordFailedLogin(key: String, now: Long) {
+    private fun clearFailedLoginAttempt(accountKey: String?) {
+        // Keep ipKey intact until RATE_LIMIT_RESET_MS expires so one valid account cannot reset an IP spray counter
+        accountKey?.let { failedLoginAttempts.remove(it) }
+    }
+
+    private fun recordFailedLoginAttempt(ipKey: String, accountKey: String?, now: Long) {
+        recordFailedLogin(ipKey, now, MAX_IP_LOGIN_ATTEMPTS_PER_TIER)
+        accountKey?.let { recordFailedLogin(it, now, MAX_ACCOUNT_LOGIN_ATTEMPTS_PER_TIER) }
+    }
+
+    private fun recordFailedLogin(key: String, now: Long, attemptsPerTier: Int) {
         if (failedLoginAttempts.size >= MAX_RATE_LIMIT_ENTRIES) {
             failedLoginAttempts.entries.removeIf { (_, state) ->
                 now >= state.lockedUntil && now - state.lastFailureAt >= RATE_LIMIT_RESET_MS
@@ -234,9 +245,9 @@ class LojinhaAdminServer(
             }
             val nextFailures = baseFailures + 1
             val lockoutMs = when {
-                nextFailures >= MAX_LOGIN_ATTEMPTS_PER_TIER * 3 -> 15 * 60 * 1000L
-                nextFailures >= MAX_LOGIN_ATTEMPTS_PER_TIER * 2 && nextFailures % MAX_LOGIN_ATTEMPTS_PER_TIER == 0 -> 5 * 60 * 1000L
-                nextFailures >= MAX_LOGIN_ATTEMPTS_PER_TIER && nextFailures % MAX_LOGIN_ATTEMPTS_PER_TIER == 0 -> 1 * 60 * 1000L
+                nextFailures >= attemptsPerTier * 3 -> 15 * 60 * 1000L
+                nextFailures >= attemptsPerTier * 2 && nextFailures % attemptsPerTier == 0 -> 5 * 60 * 1000L
+                nextFailures >= attemptsPerTier && nextFailures % attemptsPerTier == 0 -> 1 * 60 * 1000L
                 else -> 0L
             }
             LoginAttemptState(
@@ -438,8 +449,7 @@ class LojinhaAdminServer(
                         }
 
                         if (matches) {
-                            failedLoginAttempts.remove(ipKey)
-                            accountKey?.let { failedLoginAttempts.remove(it) }
+                            clearFailedLoginAttempt(accountKey)
                             call.clearOtherRoleSessions(keepCookieName = ADMIN_COOKIE_NAME)
                             activeTokens.entries.removeIf { now >= it.value.expiryTimestamp }
                             val token = UUID.randomUUID().toString()
@@ -451,8 +461,7 @@ class LojinhaAdminServer(
                             call.setSessionCookie(ADMIN_COOKIE_NAME, token, cookieMaxAgeSec)
                             call.respond(HttpStatusCode.OK, UnifiedLoginResponse(success = true, role = "ADMIN", message = "Authenticated"))
                         } else {
-                            recordFailedLogin(ipKey, now)
-                            accountKey?.let { recordFailedLogin(it, now) }
+                            recordFailedLoginAttempt(ipKey, accountKey, now)
                             call.respond(HttpStatusCode.Unauthorized, UnifiedLoginResponse(success = false, message = "Invalid credentials"))
                         }
                         return@post
@@ -472,8 +481,7 @@ class LojinhaAdminServer(
                         val matches = matchedHash != null
                         AppLogger.info("LojinhaAdminServer", "Buyer Login Attempt from $clientIp: success=$matches")
                         if (matches) {
-                            failedLoginAttempts.remove(ipKey)
-                            accountKey?.let { failedLoginAttempts.remove(it) }
+                            clearFailedLoginAttempt(accountKey)
                             call.clearOtherRoleSessions(keepCookieName = BUYER_COOKIE_NAME)
                             activeBuyerTokens.entries.removeIf { now >= it.value.expiryTimestamp }
                             val token = UUID.randomUUID().toString()
@@ -486,8 +494,7 @@ class LojinhaAdminServer(
                             call.setSessionCookie(BUYER_COOKIE_NAME, token, cookieMaxAgeSec)
                             call.respond(HttpStatusCode.OK, UnifiedLoginResponse(success = true, role = "BUYER", message = "Authenticated"))
                         } else {
-                            recordFailedLogin(ipKey, now)
-                            accountKey?.let { recordFailedLogin(it, now) }
+                            recordFailedLoginAttempt(ipKey, accountKey, now)
                             call.respond(HttpStatusCode.Unauthorized, UnifiedLoginResponse(success = false, message = "Invalid credentials"))
                         }
                         return@post
@@ -507,8 +514,7 @@ class LojinhaAdminServer(
                         val matches = matchedHash != null
                         AppLogger.info("LojinhaAdminServer", "Dining Hall Login Attempt from $clientIp: success=$matches")
                         if (matches) {
-                            failedLoginAttempts.remove(ipKey)
-                            accountKey?.let { failedLoginAttempts.remove(it) }
+                            clearFailedLoginAttempt(accountKey)
                             call.clearOtherRoleSessions(keepCookieName = DINING_HALL_COOKIE_NAME)
                             activeDiningHallTokens.entries.removeIf { now >= it.value.expiryTimestamp }
                             val token = UUID.randomUUID().toString()
@@ -521,8 +527,7 @@ class LojinhaAdminServer(
                             call.setSessionCookie(DINING_HALL_COOKIE_NAME, token, cookieMaxAgeSec)
                             call.respond(HttpStatusCode.OK, UnifiedLoginResponse(success = true, role = "DINING_HALL", message = "Authenticated"))
                         } else {
-                            recordFailedLogin(ipKey, now)
-                            accountKey?.let { recordFailedLogin(it, now) }
+                            recordFailedLoginAttempt(ipKey, accountKey, now)
                             call.respond(HttpStatusCode.Unauthorized, UnifiedLoginResponse(success = false, message = "Invalid credentials"))
                         }
                         return@post
@@ -549,8 +554,7 @@ class LojinhaAdminServer(
                         )
 
                     if (userMatches) {
-                        failedLoginAttempts.remove(ipKey)
-                        accountKey?.let { failedLoginAttempts.remove(it) }
+                        clearFailedLoginAttempt(accountKey)
                         call.clearOtherRoleSessions(keepCookieName = CUSTOMER_COOKIE_NAME)
                         val token = UUID.randomUUID().toString()
                         val sessionTtl = if (req.keepLoggedIn) PERSISTENT_CUSTOMER_SESSION_DURATION_MS else SESSION_DURATION_MS
@@ -568,8 +572,7 @@ class LojinhaAdminServer(
                         AppLogger.info("LojinhaAdminServer", "Customer Login Attempt from $clientIp for '${targetUser.name}': success=true")
                         call.respond(HttpStatusCode.OK, UnifiedLoginResponse(success = true, role = "CUSTOMER", message = "Authenticated"))
                     } else {
-                        recordFailedLogin(ipKey, now)
-                        accountKey?.let { recordFailedLogin(it, now) }
+                        recordFailedLoginAttempt(ipKey, accountKey, now)
                         AppLogger.info("LojinhaAdminServer", "Customer Login Attempt from $clientIp: success=false")
                         call.respond(HttpStatusCode.Unauthorized, UnifiedLoginResponse(success = false, message = "Invalid credentials"))
                     }
@@ -1062,6 +1065,16 @@ class LojinhaAdminServer(
                                     return@executeRoute
                                 }
                                 call.respond(repo.getAllItems())
+                            }
+                        }
+
+                        get("/dining-hall-categories") {
+                            if (!call.checkAdminAuth(settingsRepository)) return@get
+                            executeRoute(call, "list dining hall categories") {
+                                val repo = diningHallCategoryRepository ?: database?.let {
+                                    de.joelneumann.lojinha.data.repository.RoomDiningHallCategoryRepositoryImpl(it.diningHallCategoryDao())
+                                }
+                                call.respond(repo?.getAllCategories() ?: emptyList())
                             }
                         }
 

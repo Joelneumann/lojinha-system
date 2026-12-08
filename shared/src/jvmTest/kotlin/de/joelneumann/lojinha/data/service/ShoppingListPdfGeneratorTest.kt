@@ -46,7 +46,11 @@ class ShoppingListPdfGeneratorTest {
                 id = "item-$i",
                 productId = if (i <= 2) "p-$i" else null,
                 name = "Product Item #$i",
-                quantity = if (i == 2) "2,5" else "${i * 2}",
+                quantity = when (i) {
+                    1 -> "2 boxes"
+                    2 -> "500g + 1 kg"
+                    else -> "${i * 2}"
+                },
                 sortOrder = i - 1
             )
         }

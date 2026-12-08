@@ -62,6 +62,9 @@ fun DeletedUserCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -72,9 +75,11 @@ fun DeletedUserCard(
                 )
 
                 Column {
-                    Row(
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = user.name,
@@ -112,7 +117,7 @@ fun DeletedUserCard(
                         tint = SurfaceWhite,
                         modifier = Modifier.size(16.dp)
                     )
-                    Text(strings.restoreUserBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                    Text(strings.restoreUserBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, maxLines = 1, softWrap = false)
                 }
             }
         }

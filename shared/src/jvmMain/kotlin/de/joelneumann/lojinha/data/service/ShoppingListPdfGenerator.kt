@@ -6,10 +6,8 @@ import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
-import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.utils.Formatting
-import de.joelneumann.lojinha.ui.viewmodel.admin.AdminShoppingListViewModel
 import de.joelneumann.lojinha.util.AppLogger
 import java.awt.Color
 import java.io.ByteArrayOutputStream
@@ -250,18 +248,8 @@ object ShoppingListPdfGenerator {
                 }
                 table.addCell(stockCell)
 
-                // Col 4: Quantity (with localized unit label appended for catalog products)
-                val unitType = linkedProduct?.unitType
-                val numericPart = AdminShoppingListViewModel.extractEditableNumericPart(item.quantity, unitType)
-                val displayQuantity = when (unitType) {
-                    UnitType.PIECE -> "$numericPart ${strings.unitPieceBadge}"
-                    UnitType.WEIGHT -> {
-                        val localizedNum = if (language == Language.EN) numericPart.replace(',', '.') else numericPart.replace('.', ',')
-                        "$localizedNum kg"
-                    }
-                    null -> item.quantity
-                }
-                val qtyCell = PdfPCell(Phrase(displayQuantity, FONT_BODY_BOLD)).apply {
+                // Col 4: Quantity (rendered verbatim)
+                val qtyCell = PdfPCell(Phrase(item.quantity, FONT_BODY_BOLD)).apply {
                     backgroundColor = rowBg
                     border = Rectangle.BOX
                     borderColor = COLOR_BORDER

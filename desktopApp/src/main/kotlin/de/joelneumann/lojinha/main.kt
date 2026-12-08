@@ -33,8 +33,12 @@ import de.joelneumann.lojinha.util.AppVersionTracker
 import de.joelneumann.lojinha.util.SingleInstanceLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.system.exitProcess
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -102,7 +106,50 @@ fun main() {
             port = 8080
         )
 
+        val shutdownLock = remember { Any() }
+        var shutdownCompleted = remember { false }
+        val extraShutdownCleanups = remember { CopyOnWriteArrayList<() -> Unit>() }
+        val shutdownServicesOnce = remember {
+            {
+                synchronized(shutdownLock) {
+                    if (!shutdownCompleted) {
+                        shutdownCompleted = true
+                        try {
+                            veggieAutoScheduler.stopScheduler()
+                            backgroundScope.cancel()
+                            runBlocking {
+                                withTimeoutOrNull(3_000L) {
+                                    backgroundScope.coroutineContext[Job]?.join()
+                                }
+                            }
+                        } catch (e: Exception) {
+                            AppLogger.warn("Main", "Error stopping veggie auto-open scheduler: ${e.message}", e)
+                        }
+                        extraShutdownCleanups.forEach { cleanup ->
+                            try {
+                                cleanup()
+                            } catch (e: Exception) {
+                                AppLogger.warn("Main", "Error during registered service shutdown cleanup: ${e.message}", e)
+                            }
+                        }
+                        try {
+                            adminServer.stop()
+                        } catch (e: Exception) {
+                            AppLogger.warn("Main", "Error stopping admin server: ${e.message}", e)
+                        }
+                        try {
+                            database.close()
+                            AppLogger.info("Main", "AppDatabase closed and WAL checkpointed successfully.")
+                        } catch (e: Exception) {
+                            AppLogger.warn("Main", "Error closing database: ${e.message}", e)
+                        }
+                    }
+                }
+            }
+        }
+
         DisposableEffect(Unit) {
+            SingleInstanceLock.registerShutdownCleanup { shutdownServicesOnce() }
             try {
                 adminServer.start()
             } catch (e: Exception) {
@@ -114,23 +161,8 @@ fun main() {
                 AppLogger.warn("Main", "Failed to start veggie auto-open scheduler: ${e.message}", e)
             }
             onDispose {
-                try {
-                    veggieAutoScheduler.stopScheduler()
-                    backgroundScope.cancel()
-                } catch (e: Exception) {
-                    AppLogger.warn("Main", "Error stopping veggie auto-open scheduler: ${e.message}", e)
-                }
-                try {
-                    adminServer.stop()
-                } catch (e: Exception) {
-                    AppLogger.warn("Main", "Error stopping admin server: ${e.message}", e)
-                }
-                try {
-                    database.close()
-                    AppLogger.info("Main", "AppDatabase closed and WAL checkpointed successfully.")
-                } catch (e: Exception) {
-                    AppLogger.warn("Main", "Error closing database: ${e.message}", e)
-                }
+                shutdownServicesOnce()
+                SingleInstanceLock.clearShutdownCleanup()
                 try {
                     SingleInstanceLock.release()
                 } catch (e: Exception) {
@@ -171,7 +203,10 @@ fun main() {
                 shoppingListRepository = shoppingListRepository,
                 veggieOrderRepository = veggieOrderRepository,
                 showExitAuthDialog = showExitAuthDialog,
-                onDismissExitAuthDialog = { showExitAuthDialog = false }
+                onDismissExitAuthDialog = { showExitAuthDialog = false },
+                onRegisterShutdownCleanup = { cleanup ->
+                    extraShutdownCleanups.add(cleanup)
+                }
             )
         }
 }

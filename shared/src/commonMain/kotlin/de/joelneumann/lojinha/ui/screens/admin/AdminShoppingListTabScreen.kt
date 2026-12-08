@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,11 +50,11 @@ import de.joelneumann.lojinha.domain.model.Language
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
-import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.ui.components.admin.AdminCountPill
 import de.joelneumann.lojinha.ui.components.admin.shoppinglist.ShoppingListExportApprovalDialog
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
 import de.joelneumann.lojinha.ui.components.general.ConfirmationDialog
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.components.general.SearchInputField
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.i18n.LanguageManager
@@ -100,6 +101,7 @@ fun AdminShoppingListTabScreen(
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+    var showSortByCategoryConfirm by remember { mutableStateOf(false) }
     var pendingDeleteDiningHallItem by remember { mutableStateOf<ShoppingListItem?>(null) }
 
     // Drag-and-drop state
@@ -172,15 +174,15 @@ fun AdminShoppingListTabScreen(
         mutableStateOf(-1)
     }
 
-    LaunchedEffect(focusTrigger, pendingModal, showClearAllConfirm, showExportApprovalDialog, errorMessage) {
-        if (pendingModal == null && !showClearAllConfirm && !showExportApprovalDialog && errorMessage == null) {
+    LaunchedEffect(focusTrigger, pendingModal, showClearAllConfirm, showSortByCategoryConfirm, showExportApprovalDialog, errorMessage) {
+        if (pendingModal == null && !showClearAllConfirm && !showSortByCategoryConfirm && !showExportApprovalDialog && errorMessage == null) {
             searchFocusRequester.safeRequestFocus()
         }
     }
 
-    LaunchedEffect(onRegisterPageScroller, showClearAllConfirm, showExportApprovalDialog, errorMessage) {
+    LaunchedEffect(onRegisterPageScroller, showClearAllConfirm, showSortByCategoryConfirm, showExportApprovalDialog, errorMessage) {
         onRegisterPageScroller?.invoke { isDown ->
-            if (!showClearAllConfirm && !showExportApprovalDialog && pendingDeleteDiningHallItem == null && errorMessage == null) {
+            if (!showClearAllConfirm && !showSortByCategoryConfirm && !showExportApprovalDialog && pendingDeleteDiningHallItem == null && errorMessage == null) {
                 coroutineScope.launch {
                     if (isDown) listState.pageDown() else listState.pageUp()
                 }
@@ -245,7 +247,7 @@ fun AdminShoppingListTabScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isCompact = maxWidth < 760.dp
+        val isCompact = maxWidth < 920.dp
 
         Column(
             modifier = Modifier
@@ -254,7 +256,7 @@ fun AdminShoppingListTabScreen(
                     detectTapGestures(onTap = { focusManager.clearFocus() })
                 }
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && !showClearAllConfirm && !showExportApprovalDialog && errorMessage == null) {
+                    if (event.type == KeyEventType.KeyDown && !showClearAllConfirm && !showSortByCategoryConfirm && !showExportApprovalDialog && errorMessage == null) {
                         when (event.key) {
                             Key.PageDown -> {
                                 coroutineScope.launch { listState.pageDown() }
@@ -300,7 +302,7 @@ fun AdminShoppingListTabScreen(
                             focusManager.clearFocus()
                             showClearAllConfirm = true
                         },
-                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             } else {
@@ -339,8 +341,9 @@ fun AdminShoppingListTabScreen(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            HorizontalScrollableRow(
                 modifier = Modifier.fillMaxWidth(),
+                fillAvailableWidth = true,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -367,9 +370,43 @@ fun AdminShoppingListTabScreen(
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) SurfaceWhite else PrimaryNavy,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
+                    }
+                }
+
+                if (sourceFilter != ShoppingListSourceFilter.LOJINHA && diningHallCount > 0) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            showSortByCategoryConfirm = true
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DividerBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = SurfaceWhite,
+                            contentColor = PrimaryNavy
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.shoppingListSortByCategoryBtn,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -752,6 +789,21 @@ fun AdminShoppingListTabScreen(
         )
     }
 
+    if (showSortByCategoryConfirm) {
+        ConfirmationDialog(
+            title = strings.shoppingListSortByCategoryTitle,
+            message = strings.shoppingListSortByCategoryMsg,
+            confirmText = strings.confirm,
+            cancelText = strings.cancel,
+            onDismiss = { showSortByCategoryConfirm = false },
+            onConfirm = {
+                showSortByCategoryConfirm = false
+                viewModel.sortDiningHallItemsByCategory()
+            },
+            confirmButtonColor = AccentNavy
+        )
+    }
+
     pendingDeleteDiningHallItem?.let { itemToDelete ->
         ConfirmationDialog(
             title = strings.shoppingListDeleteDiningHallTitle,
@@ -770,7 +822,6 @@ fun AdminShoppingListTabScreen(
     if (showExportApprovalDialog) {
         ShoppingListExportApprovalDialog(
             items = items,
-            productsById = productsById,
             activeSourceFilter = sourceFilter.toSourceOrNull(),
             onDismiss = { viewModel.dismissExportApprovalDialog() },
             onConfirmExport = { selectedScope ->
@@ -873,18 +924,18 @@ private fun ShoppingListToolbarActions(
     val fontSize = if (isCompact) 12.sp else 14.sp
     val shape = RoundedCornerShape(if (isCompact) 10.dp else 12.dp)
     val padding = if (isCompact) PaddingValues(horizontal = 12.dp, vertical = 6.dp) else ButtonDefaults.ContentPadding
+    val rowHeight = if (isCompact) 40.dp else 56.dp
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = if (isCompact) Arrangement.SpaceBetween else Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val content: @Composable RowScope.() -> Unit = {
         AdminCountPill(
             text = countText,
-            modifier = Modifier.fillMaxHeight()
+            modifier = Modifier.height(rowHeight)
         )
+        if (isCompact) {
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         Row(
-            modifier = Modifier.fillMaxHeight(),
+            modifier = Modifier.height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -908,7 +959,8 @@ private fun ShoppingListToolbarActions(
                     color = SurfaceWhite,
                     fontWeight = FontWeight.Bold,
                     fontSize = fontSize,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             OutlinedButton(
@@ -930,10 +982,28 @@ private fun ShoppingListToolbarActions(
                     text = clearAllLabel,
                     fontWeight = FontWeight.Bold,
                     fontSize = fontSize,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
+    }
+
+    if (isCompact) {
+        HorizontalScrollableRow(
+            modifier = modifier,
+            fillAvailableWidth = true,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
     }
 }
 
@@ -955,15 +1025,9 @@ private fun ShoppingListRowCard(
 ) {
     val strings = I18n.current
     val focusManager = LocalFocusManager.current
-    val unitType = linkedProduct?.unitType
-    val unitLabel = when (unitType) {
-        UnitType.PIECE -> strings.unitPieceBadge
-        UnitType.WEIGHT -> "kg"
-        null -> null
-    }
 
-    val editableQty = remember(item.id, item.quantity, unitType) {
-        AdminShoppingListViewModel.extractEditableNumericPart(item.quantity, unitType)
+    val editableQty = remember(item.id, item.quantity) {
+        item.quantity.trim()
     }
 
     var nameField by remember(item.id, item.name) {
@@ -988,7 +1052,7 @@ private fun ShoppingListRowCard(
 
     val commitIfChanged = { confirm: Boolean ->
         val validName = nameField.text.trim().ifBlank { item.name }
-        val normalizedQty = AdminShoppingListViewModel.normalizeInlineQuantity(qtyField.text, unitType)
+        val normalizedQty = AdminShoppingListViewModel.normalizeInlineQuantity(qtyField.text)
         if (nameField.text.isBlank()) {
             nameField = TextFieldValue(item.name)
         }
@@ -997,7 +1061,7 @@ private fun ShoppingListRowCard(
         }
         val effectiveQty = normalizedQty ?: item.quantity
         val hasTextChanges = validName != item.name ||
-            (normalizedQty != null && normalizedQty != (AdminShoppingListViewModel.normalizeInlineQuantity(item.quantity, unitType) ?: item.quantity))
+            (normalizedQty != null && normalizedQty != item.quantity.trim())
         if (hasTextChanges || (confirm && normalizedQty != null)) {
             onUpdateInPlace(validName, effectiveQty, confirm)
         }
@@ -1087,46 +1151,25 @@ private fun ShoppingListRowCard(
     }
 
     val qtyBox: @Composable (Modifier) -> Unit = { mod ->
-        Row(
-            modifier = mod,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            InlineSelectAllTextField(
-                value = qtyField,
-                onValueChange = { newVal ->
-                    if (AdminShoppingListViewModel.isAllowedQuantityText(newVal.text, unitType)) {
-                        qtyField = newVal
-                    }
-                },
-                onCommit = { confirm -> commitIfChanged(confirm) },
-                onCancel = resetFieldsAndClearFocus,
-                onEnterAction = {
-                    commitIfChanged(true)
-                    onTabQuantity(false)
-                },
-                onTabNavigate = onTabQuantity,
-                textStyle = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryNavy
-                ),
-                selectAllOnFocus = true,
-                focusRequester = qtyFocusRequester,
-                modifier = Modifier.weight(1f)
-            )
-
-            if (unitLabel != null) {
-                Text(
-                    text = unitLabel,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondaryMuted,
-                    maxLines = 1,
-                    modifier = Modifier.width(34.dp)
-                )
-            }
-        }
+        InlineSelectAllTextField(
+            value = qtyField,
+            onValueChange = { qtyField = it },
+            onCommit = { confirm -> commitIfChanged(confirm) },
+            onCancel = resetFieldsAndClearFocus,
+            onEnterAction = {
+                commitIfChanged(true)
+                onTabQuantity(false)
+            },
+            onTabNavigate = onTabQuantity,
+            textStyle = TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryNavy
+            ),
+            selectAllOnFocus = true,
+            focusRequester = qtyFocusRequester,
+            modifier = mod
+        )
     }
 
     val sourcePill: @Composable () -> Unit = {

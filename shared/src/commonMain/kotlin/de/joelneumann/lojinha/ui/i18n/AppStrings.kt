@@ -787,6 +787,9 @@ interface AppStrings {
     val shoppingListDeleteItemTooltip: String
     val shoppingListDragHandleTooltip: String
     val shoppingListInvalidQuantityError: String
+    val shoppingListSortByCategoryBtn: String
+    val shoppingListSortByCategoryTitle: String
+    val shoppingListSortByCategoryMsg: String
 
     // Veggie Order System & Customer Network Portal
     fun sysNoteVeggieOrder(week: String, year: String): String
@@ -923,6 +926,8 @@ interface AppStrings {
     val showBuyerOverviewBtn: String
     val hideRoundSettingsBtn: String
     val showRoundSettingsBtn: String
+    val maximizeMatrixBtn: String
+    val restoreMatrixBtn: String
     val customerPortalTabOrder: String
     val customerPortalTabVeggieHistory: String
     val customerPortalTabStoreHistory: String

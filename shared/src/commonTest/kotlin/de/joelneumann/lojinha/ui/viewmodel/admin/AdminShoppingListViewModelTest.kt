@@ -2,6 +2,7 @@ package de.joelneumann.lojinha.ui.viewmodel.admin
 
 import de.joelneumann.lojinha.domain.model.*
 import de.joelneumann.lojinha.domain.repository.AdminNoteRepository
+import de.joelneumann.lojinha.domain.repository.DiningHallCategoryRepository
 import de.joelneumann.lojinha.domain.repository.ProductRepository
 import de.joelneumann.lojinha.domain.repository.ShoppingListRepository
 import kotlinx.coroutines.Dispatchers
@@ -204,15 +205,14 @@ class AdminShoppingListViewModelTest {
         assertNull(customModal.product)
         assertEquals("Mate", customModal.customName)
 
-        // Quantity character filtering by unit type
+        // Quantity character filtering allows arbitrary text regardless of unit type
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("123", UnitType.PIECE))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("12.5", UnitType.PIECE))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("12a", UnitType.PIECE))
+        assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("12.5", UnitType.PIECE))
+        assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2 boxes", UnitType.PIECE))
 
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2,5", UnitType.WEIGHT))
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2.5", UnitType.WEIGHT))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("2,5.1", UnitType.WEIGHT))
-        assertFalse(AdminShoppingListViewModel.isAllowedQuantityText("2kg", UnitType.WEIGHT))
+        assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("500g + 2kg", UnitType.WEIGHT))
 
         assertTrue(AdminShoppingListViewModel.isAllowedQuantityText("2 packs", null))
     }
@@ -239,14 +239,14 @@ class AdminShoppingListViewModelTest {
         assertFalse(vm.items.value.first { it.id == "1" }.isPendingReview)
         assertTrue(vm.items.value.first { it.id == "2" }.isPendingReview)
 
-        // Focus-loss without text changes (even with legacy unit suffix in baseline) must NOT mark item edited
+        // Focus-loss without text changes must NOT mark item edited
         val milkWithLegacy = Product(id = "p-milk", name = "Milk", basePrice = 100L, unitType = UnitType.PIECE)
         val repo2 = FakeShoppingListRepository()
         repo2.itemsFlow.value = listOf(
             ShoppingListItem(id = "m1", productId = "p-milk", name = "Milk", quantity = "10 Stk.", sortOrder = 0, lastExportedName = "Milk", lastExportedQuantity = "10 Stk.", isConfirmedForCurrentExport = false)
         )
         val vm2 = AdminShoppingListViewModel(repo2, FakeProductRepository(listOf(milkWithLegacy)))
-        vm2.updateItemInPlace("m1", "Milk", "10", confirm = false)
+        vm2.updateItemInPlace("m1", "Milk", "10 Stk.", confirm = false)
         assertTrue(vm2.items.value.first().isPendingReview, "Unchanged quantity on blur must remain unadjusted")
     }
 
@@ -310,14 +310,32 @@ class AdminShoppingListViewModelTest {
     }
 
     @Test
-    fun testWeightQuantityAlwaysInterpretedAsKilograms() = runTest {
-        assertEquals("25", AdminShoppingListViewModel.normalizeInlineQuantity("25", UnitType.WEIGHT))
-        assertEquals("25,5", AdminShoppingListViewModel.normalizeInlineQuantity("25.5", UnitType.WEIGHT))
-        assertEquals("120", AdminShoppingListViewModel.normalizeInlineQuantity("120", UnitType.WEIGHT))
-        assertEquals("0,25", AdminShoppingListViewModel.normalizeInlineQuantity("0,25", UnitType.WEIGHT))
-        assertEquals("0,5", AdminShoppingListViewModel.normalizeInlineQuantity("500g", UnitType.WEIGHT))
-        assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("0", UnitType.WEIGHT))
-        assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("", UnitType.WEIGHT))
+    fun testArbitraryQuantityAcceptedAcrossAllProductTypes() = runTest {
+        for (unitType in listOf(UnitType.PIECE, UnitType.WEIGHT, null)) {
+            assertEquals("25", AdminShoppingListViewModel.normalizeInlineQuantity("25", unitType))
+            assertEquals("25.5", AdminShoppingListViewModel.normalizeInlineQuantity(" 25.5 ", unitType))
+            assertEquals("2 boxes", AdminShoppingListViewModel.normalizeInlineQuantity("2 boxes", unitType))
+            assertEquals("500g", AdminShoppingListViewModel.normalizeInlineQuantity("500g", unitType))
+            assertEquals("0", AdminShoppingListViewModel.normalizeInlineQuantity("0", unitType))
+            assertEquals("1 pac. com 7,5kg", AdminShoppingListViewModel.normalizeInlineQuantity("  1 pac. com 7,5kg  ", unitType))
+            assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("", unitType))
+            assertNull(AdminShoppingListViewModel.normalizeInlineQuantity("   ", unitType))
+        }
+
+        val pieceProduct = Product(id = "p-piece", name = "Soda", basePrice = 200L, unitType = UnitType.PIECE, stockQuantity = 5L)
+        val weightProduct = Product(id = "p-weight", name = "Apples", basePrice = 300L, unitType = UnitType.WEIGHT, stockQuantity = 1000L)
+        val repo = FakeShoppingListRepository()
+        val vm = AdminShoppingListViewModel(repo, FakeProductRepository(listOf(pieceProduct, weightProduct)))
+
+        assertTrue(vm.confirmModalAdd("Soda", "2 crates (24x)", pieceProduct, null, null, removeNote = false))
+        assertTrue(vm.confirmModalAdd("Apples", "500g + 2kg", weightProduct, null, null, removeNote = false))
+
+        assertEquals("2 crates (24x)", vm.items.value.first { it.productId == "p-piece" }.quantity)
+        assertEquals("500g + 2kg", vm.items.value.first { it.productId == "p-weight" }.quantity)
+
+        val sodaId = vm.items.value.first { it.productId == "p-piece" }.id
+        vm.updateItemInPlace(sodaId, "Soda", "3 packs", confirm = true)
+        assertEquals("3 packs", vm.items.value.first { it.id == sodaId }.quantity)
     }
 
     @Test
@@ -407,5 +425,79 @@ class AdminShoppingListViewModelTest {
         vm.persistCurrentOrder()
 
         assertNull(vm.errorMessage.value, "CancellationException must not set errorMessage")
+    }
+
+    private class FakeDiningHallCategoryRepository(
+        categories: List<DiningHallCategory> = emptyList()
+    ) : DiningHallCategoryRepository {
+        val categoriesFlow = MutableStateFlow(categories)
+        override fun getCategoriesFlow(): Flow<List<DiningHallCategory>> = categoriesFlow
+        override suspend fun getAllCategories(): List<DiningHallCategory> = categoriesFlow.value
+        override suspend fun addCategory(category: DiningHallCategory) {}
+        override suspend fun renameCategory(id: String, newName: String) {}
+        override suspend fun updateCategoriesOrder(categories: List<DiningHallCategory>) {}
+        override suspend fun deleteCategory(id: String) {}
+    }
+
+    @Test
+    fun testSortDiningHallItemsByCategoryPlacesLojinhaFirstAndRespectsConfiguredOrder() = runTest {
+        val shoppingRepo = FakeShoppingListRepository()
+        shoppingRepo.itemsFlow.value = listOf(
+            ShoppingListItem(id = "d-uncat", name = "Zucchini", quantity = "2", source = ShoppingListSource.DINING_HALL, category = null, sortOrder = 0, lastExportedName = "Zucchini", lastExportedQuantity = "2", isConfirmedForCurrentExport = false),
+            ShoppingListItem(id = "l-1", name = "Club Mate", quantity = "10", source = ShoppingListSource.LOJINHA, category = null, sortOrder = 1),
+            ShoppingListItem(id = "d-extra-b", name = "Soap", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "Zebra Extras", sortOrder = 2),
+            ShoppingListItem(id = "d-cat2-b", name = "Água", quantity = "3", source = ShoppingListSource.DINING_HALL, category = "Bebidas", sortOrder = 3),
+            ShoppingListItem(id = "l-2", name = "Almonds", quantity = "500g", source = ShoppingListSource.LOJINHA, category = null, sortOrder = 4),
+            ShoppingListItem(id = "d-cat1", name = "Sabão", quantity = "2", source = ShoppingListSource.DINING_HALL, category = "Limpeza", sortOrder = 5),
+            ShoppingListItem(id = "d-cat2-a", name = "Abacaxi Suco", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "bebidas", sortOrder = 6),
+            ShoppingListItem(id = "d-extra-a", name = "Broom", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "Alpha Extras", sortOrder = 7)
+        )
+        // Configured order: Limpeza (0), Bebidas (1) — even though Bebidas is alphabetically earlier
+        val categoryRepo = FakeDiningHallCategoryRepository(
+            listOf(
+                DiningHallCategory(id = "c1", name = "Limpeza", sortOrder = 0),
+                DiningHallCategory(id = "c2", name = "Bebidas", sortOrder = 1)
+            )
+        )
+
+        val vm = AdminShoppingListViewModel(shoppingRepo, FakeProductRepository(), diningHallCategoryRepository = categoryRepo)
+        vm.sortDiningHallItemsByCategory()
+
+        // Lojinha items stay first in original relative order (Club Mate, Almonds),
+        // followed by Limpeza (Sabão), Bebidas (Abacaxi Suco, Água), extra categories (Alpha Extras, Zebra Extras), Uncategorized (Zucchini)
+        assertEquals(
+            listOf("l-1", "l-2", "d-cat1", "d-cat2-a", "d-cat2-b", "d-extra-a", "d-extra-b", "d-uncat"),
+            vm.items.value.map { it.id }
+        )
+        assertEquals((0..7).toList(), vm.items.value.map { it.sortOrder })
+        assertEquals(
+            listOf("l-1", "l-2", "d-cat1", "d-cat2-a", "d-cat2-b", "d-extra-a", "d-extra-b", "d-uncat"),
+            shoppingRepo.itemsFlow.value.map { it.id }
+        )
+        // Must not show a status toast and must preserve review status on unadjusted items
+        assertNull(vm.statusMessage.value)
+        assertTrue(vm.items.value.first { it.id == "d-uncat" }.isPendingReview)
+    }
+
+    @Test
+    fun testSortDiningHallItemsByCategoryRollsBackOnFailureAndHandlesNoDiningHallItems() = runTest {
+        val shoppingRepo = FakeShoppingListRepository()
+        shoppingRepo.itemsFlow.value = listOf(
+            ShoppingListItem(id = "l-1", name = "Club Mate", quantity = "10", source = ShoppingListSource.LOJINHA, sortOrder = 0)
+        )
+        val vm = AdminShoppingListViewModel(shoppingRepo, FakeProductRepository())
+        // No Dining Hall items -> no-op
+        vm.sortDiningHallItemsByCategory()
+        assertEquals(listOf("l-1"), vm.items.value.map { it.id })
+
+        // Add Dining Hall items and fail write -> must roll back
+        shoppingRepo.itemsFlow.value = listOf(
+            ShoppingListItem(id = "d-1", name = "Zucchini", quantity = "2", source = ShoppingListSource.DINING_HALL, category = null, sortOrder = 0),
+            ShoppingListItem(id = "d-2", name = "Apple", quantity = "1", source = ShoppingListSource.DINING_HALL, category = "Fruit", sortOrder = 1)
+        )
+        shoppingRepo.failNextWrite = true
+        vm.sortDiningHallItemsByCategory()
+        assertEquals(listOf("d-1", "d-2"), vm.items.value.map { it.id })
+        assertNotNull(vm.errorMessage.value)
     }
 }

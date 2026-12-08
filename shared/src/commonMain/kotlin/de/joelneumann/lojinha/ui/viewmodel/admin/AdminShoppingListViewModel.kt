@@ -2,21 +2,23 @@ package de.joelneumann.lojinha.ui.viewmodel.admin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.joelneumann.lojinha.domain.model.DiningHallCategory
 import de.joelneumann.lojinha.domain.model.Product
 import de.joelneumann.lojinha.domain.model.ShoppingListItem
 import de.joelneumann.lojinha.domain.model.ShoppingListSource
 import de.joelneumann.lojinha.domain.model.UnitType
 import de.joelneumann.lojinha.domain.repository.AdminNoteRepository
+import de.joelneumann.lojinha.domain.repository.DiningHallCategoryRepository
 import de.joelneumann.lojinha.domain.repository.ProductRepository
 import de.joelneumann.lojinha.domain.repository.ShoppingListRepository
 import de.joelneumann.lojinha.ui.i18n.I18n
+import de.joelneumann.lojinha.ui.utils.ACCENT_INSENSITIVE_COMPARATOR
 import de.joelneumann.lojinha.ui.utils.containsIgnoreAccents
 import de.joelneumann.lojinha.ui.utils.currentTimeMillis
 import de.joelneumann.lojinha.ui.utils.filterAndRankProducts
 import de.joelneumann.lojinha.ui.utils.generateUuid
 import de.joelneumann.lojinha.ui.utils.sortedByAccentInsensitive
 import de.joelneumann.lojinha.util.AppLogger
-import kotlin.math.round
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,11 +48,15 @@ data class ShoppingListModalRequest(
 class AdminShoppingListViewModel(
     private val shoppingListRepository: ShoppingListRepository,
     private val productRepository: ProductRepository,
-    private val adminNoteRepository: AdminNoteRepository? = null
+    private val adminNoteRepository: AdminNoteRepository? = null,
+    private val diningHallCategoryRepository: DiningHallCategoryRepository? = null
 ) : ViewModel() {
 
     private val _items = MutableStateFlow<List<ShoppingListItem>>(emptyList())
     val items: StateFlow<List<ShoppingListItem>> = _items.asStateFlow()
+
+    private val _diningHallCategories = MutableStateFlow<List<DiningHallCategory>>(emptyList())
+    val diningHallCategories: StateFlow<List<DiningHallCategory>> = _diningHallCategories.asStateFlow()
 
     private val _products = MutableStateFlow<List<Product>>(emptyList())
     val products: StateFlow<List<Product>> = _products.asStateFlow()
@@ -81,6 +87,7 @@ class AdminShoppingListViewModel(
 
     private var itemsJob: Job? = null
     private var productsJob: Job? = null
+    private var categoriesJob: Job? = null
 
     init {
         loadData()
@@ -112,6 +119,23 @@ class AdminShoppingListViewModel(
                 throw e
             } catch (e: Exception) {
                 AppLogger.error(TAG, "Failed to load products: ${e.message}", e)
+            }
+        }
+
+        categoriesJob?.cancel()
+        if (diningHallCategoryRepository != null) {
+            categoriesJob = viewModelScope.launch {
+                try {
+                    diningHallCategoryRepository.getCategoriesFlow().collect { list ->
+                        _diningHallCategories.value = list.sortedWith(
+                            compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt }
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.error(TAG, "Failed to load Dining Hall categories: ${e.message}", e)
+                }
             }
         }
     }
@@ -267,12 +291,11 @@ class AdminShoppingListViewModel(
         confirm: Boolean = false
     ) {
         val current = _items.value.find { it.id == id } ?: return
-        val unitType = current.productId?.let { _productsById.value[it]?.unitType }
         val cleanName = newName.trim().ifBlank { current.name }
-        val normalizedNewQty = normalizeInlineQuantity(newQuantity, unitType) ?: current.quantity
-        val normalizedCurrentQty = normalizeInlineQuantity(current.quantity, unitType) ?: current.quantity
+        val normalizedNewQty = normalizeInlineQuantity(newQuantity) ?: current.quantity
+        val currentQtyTrimmed = current.quantity.trim()
 
-        val qtyTextActuallyChanged = normalizedNewQty != normalizedCurrentQty
+        val qtyTextActuallyChanged = normalizedNewQty != currentQtyTrimmed
         val nameChanged = cleanName != current.name
         val contentChanged = nameChanged || qtyTextActuallyChanged
         val shouldConfirm = confirm || contentChanged
@@ -341,6 +364,70 @@ class AdminShoppingListViewModel(
                 _errorMessage.value = e.message
                 loadData()
             }
+        }
+    }
+
+    fun sortDiningHallItemsByCategory() {
+        val current = _items.value
+        val diningHallItems = current.filter { it.source == ShoppingListSource.DINING_HALL }
+        if (diningHallItems.isEmpty()) return
+
+        val lojinhaItems = current.filter { it.source == ShoppingListSource.LOJINHA }
+        val configuredOrderMap = buildMap<String, Int> {
+            _diningHallCategories.value
+                .sortedWith(compareBy<DiningHallCategory> { it.sortOrder }.thenBy { it.createdAt })
+                .forEach { cat ->
+                    val key = cat.name.trim().lowercase()
+                    if (key.isNotEmpty() && key !in this) {
+                        put(key, size)
+                    }
+                }
+        }
+
+        val sortedDiningHall = diningHallItems.sortedWith { a, b ->
+            val catA = a.category?.trim()?.ifBlank { null }
+            val catB = b.category?.trim()?.ifBlank { null }
+            val rankA = catA?.lowercase()?.let { configuredOrderMap[it] }
+            val rankB = catB?.lowercase()?.let { configuredOrderMap[it] }
+
+            val tierA = when {
+                rankA != null -> 0
+                catA != null -> 1
+                else -> 2
+            }
+            val tierB = when {
+                rankB != null -> 0
+                catB != null -> 1
+                else -> 2
+            }
+            if (tierA != tierB) return@sortedWith tierA.compareTo(tierB)
+
+            if (tierA == 0 && rankA != rankB) {
+                return@sortedWith rankA!!.compareTo(rankB!!)
+            }
+            if (tierA == 1) {
+                val catCmp = ACCENT_INSENSITIVE_COMPARATOR.compare(catA!!, catB!!)
+                if (catCmp != 0) return@sortedWith catCmp
+            }
+
+            val nameCmp = ACCENT_INSENSITIVE_COMPARATOR.compare(a.name, b.name)
+            if (nameCmp != 0) return@sortedWith nameCmp
+
+            val createdCmp = a.createdAt.compareTo(b.createdAt)
+            if (createdCmp != 0) return@sortedWith createdCmp
+
+            a.id.compareTo(b.id)
+        }
+
+        val reindexed = (lojinhaItems + sortedDiningHall).mapIndexed { idx, item ->
+            item.copy(sortOrder = idx)
+        }
+        if (reindexed == current) return
+
+        val previousItems = current
+        _items.value = reindexed
+        runOptimisticMutation("sort dining hall items by category", previousItems) {
+            shoppingListRepository.updateItemsOrder(reindexed)
         }
     }
 
@@ -424,87 +511,21 @@ class AdminShoppingListViewModel(
     companion object {
         private const val TAG = "AdminShoppingListViewModel"
 
-        fun isAllowedQuantityText(text: String, unitType: UnitType?): Boolean {
-            return when (unitType) {
-                UnitType.PIECE -> text.all { it.isDigit() }
-                UnitType.WEIGHT -> {
-                    var sepCount = 0
-                    text.all { ch ->
-                        if (ch.isDigit()) {
-                            true
-                        } else if (ch == '.' || ch == ',') {
-                            sepCount++
-                            sepCount <= 1
-                        } else {
-                            false
-                        }
-                    }
-                }
-                null -> true
-            }
+        @Suppress("UNUSED_PARAMETER")
+        fun isAllowedQuantityText(text: String, unitType: UnitType? = null): Boolean = true
+
+        @Suppress("UNUSED_PARAMETER")
+        fun extractEditableNumericPart(rawQuantity: String, unitType: UnitType? = null): String {
+            return rawQuantity.trim()
         }
 
-        fun extractEditableNumericPart(rawQuantity: String, unitType: UnitType?): String {
-            val trimmed = rawQuantity.trim()
-            return when (unitType) {
-                UnitType.PIECE -> trimmed.takeWhile { it.isDigit() }.ifBlank { trimmed }
-                UnitType.WEIGHT -> {
-                    val lower = trimmed.lowercase()
-                    when {
-                        lower.endsWith("kg") -> trimmed.dropLast(2).trim()
-                        lower.endsWith("g") -> {
-                            val grams = lower.dropLast(1).trim().replace(',', '.').toDoubleOrNull()
-                            if (grams != null) {
-                                (grams / 1000.0).toString().trimEnd('0').trimEnd('.').replace('.', ',')
-                            } else {
-                                trimmed
-                            }
-                        }
-                        else -> trimmed
-                    }
-                }
-                null -> trimmed
-            }
-        }
-
-        fun formatQuantityInput(rawInput: String, product: Product?): String? {
+        fun formatQuantityInput(rawInput: String, product: Product? = null): String? {
             return normalizeInlineQuantity(rawInput, product?.unitType)
         }
 
-        fun normalizeInlineQuantity(rawInput: String, unitType: UnitType?): String? {
-            val trimmed = rawInput.trim()
-            if (trimmed.isBlank()) return null
-
-            return when (unitType) {
-                UnitType.PIECE -> {
-                    val digits = trimmed.takeWhile { it.isDigit() }
-                    val qty = digits.toLongOrNull() ?: return null
-                    if (qty <= 0L) return null
-                    qty.toString()
-                }
-                UnitType.WEIGHT -> {
-                    val lower = trimmed.lowercase()
-                    val kgValue = when {
-                        lower.endsWith("kg") -> lower.dropLast(2).trim().replace(',', '.').toDoubleOrNull()
-                        lower.endsWith("g") -> lower.dropLast(1).trim().replace(',', '.').toDoubleOrNull()?.div(1000.0)
-                        else -> trimmed.replace(',', '.').toDoubleOrNull()
-                    } ?: return null
-                    if (!kgValue.isFinite() || kgValue <= 0.0) return null
-                    val millis = round(kgValue * 1000.0).toLong()
-                    if (millis <= 0L) return null
-                    val whole = millis / 1000L
-                    val rem = millis % 1000L
-                    if (rem == 0L) {
-                        whole.toString()
-                    } else {
-                        "$whole,${rem.toString().padStart(3, '0').trimEnd('0')}"
-                    }
-                }
-                null -> {
-                    val numeric = trimmed.replace(',', '.').toDoubleOrNull()
-                    if (numeric != null && numeric <= 0.0) null else trimmed
-                }
-            }
+        @Suppress("UNUSED_PARAMETER")
+        fun normalizeInlineQuantity(rawInput: String, unitType: UnitType? = null): String? {
+            return rawInput.trim().ifBlank { null }
         }
     }
 }

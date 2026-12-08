@@ -1,12 +1,10 @@
 package de.joelneumann.lojinha.ui.screens.admin
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,6 +29,7 @@ import de.joelneumann.lojinha.ui.components.admin.veggie.AdminVeggieSettlementMa
 import de.joelneumann.lojinha.ui.components.admin.veggie.ExportedBadgePill
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
 import de.joelneumann.lojinha.ui.components.general.ConfirmationDialog
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.components.general.PaginationBar
 import de.joelneumann.lojinha.ui.components.general.PdfExportConfirmDialog
 import de.joelneumann.lojinha.ui.i18n.I18n
@@ -60,7 +59,9 @@ fun AdminVeggieTabScreen(
     onExportVeggieOrdersCsv: (() -> Unit)? = null,
     onOpenExportedPdf: ((String) -> Unit)? = null,
     onRevealExportedFolder: ((String) -> Unit)? = null,
-    scaleService: ScaleService? = null
+    scaleService: ScaleService? = null,
+    isMatrixMaximized: Boolean = false,
+    onMatrixMaximizedChange: (Boolean) -> Unit = {}
 ) {
     val strings = I18n.current
     val currentLanguage = LanguageManager.currentLanguage
@@ -117,39 +118,54 @@ fun AdminVeggieTabScreen(
         onUnsavedStateChanged(hasUnsavedSettlementChanges)
     }
 
+    LaunchedEffect(currentSubTab, activeRound, editingPastRound, isMatrixMaximized) {
+        val canShowMatrix = when (currentSubTab) {
+            AdminVeggieSubTab.ACTIVE_ROUND -> activeRound != null
+            AdminVeggieSubTab.HISTORY -> editingPastRound != null
+            AdminVeggieSubTab.CATALOG -> false
+        }
+        if (isMatrixMaximized && !canShowMatrix) {
+            onMatrixMaximizedChange(false)
+        }
+    }
+
     val hasOpenRound = remember(unsettledRounds) {
         unsettledRounds.any { it.status == VeggieRoundStatus.OPEN }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Sub-Tab Selector Bar + Top Action Buttons (single row, compact on smaller screens)
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isCompact = maxWidth < 1100.dp
-            val rowSpacing = if (isCompact) 6.dp else 8.dp
-            val btnPadding = if (isCompact) {
-                PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-            } else {
-                PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            }
-            val btnFontSize = if (isCompact) 11.sp else 12.sp
-            val btnIconSize = if (isCompact) 14.dp else 16.dp
-            val badgeHeight = if (isCompact) 34.dp else ButtonDefaults.MinHeight
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isShortArea = maxHeight < 620.dp
+        val mainSpacing = when {
+            isMatrixMaximized -> 6.dp
+            isShortArea -> 8.dp
+            else -> 12.dp
+        }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.widthIn(min = this@BoxWithConstraints.maxWidth),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(rowSpacing)) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(mainSpacing)
+        ) {
+            if (!isMatrixMaximized) {
+                // Sub-Tab Selector Bar + Top Action Buttons (single row, compact on smaller screens)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isCompact = maxWidth < 1100.dp
+                    val rowSpacing = if (isCompact) 6.dp else 8.dp
+                    val btnPadding = if (isCompact) {
+                        PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    } else {
+                        PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    }
+                    val btnFontSize = if (isCompact) 11.sp else 12.sp
+                    val btnIconSize = if (isCompact) 14.dp else 16.dp
+                    val badgeHeight = if (isCompact) 34.dp else ButtonDefaults.MinHeight
+
+                    HorizontalScrollableRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        fillAvailableWidth = true,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(rowSpacing)) {
                         SubTabButton(
                             label = strings.veggieSubTabRound,
                             icon = Icons.Default.TableChart,
@@ -528,11 +544,9 @@ fun AdminVeggieTabScreen(
                         }
                     }
                 } else {
-                    if (unsettledRounds.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                    if (!isMatrixMaximized && unsettledRounds.size > 1) {
+                        HorizontalScrollableRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -636,6 +650,8 @@ fun AdminVeggieTabScreen(
                         unitTypes = unitTypes,
                         allowCollapseSettingsCard = true,
                         scaleState = scaleState,
+                        isMaximized = isMatrixMaximized,
+                        onToggleMaximize = { onMatrixMaximizedChange(!isMatrixMaximized) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -666,61 +682,70 @@ fun AdminVeggieTabScreen(
                 if (editingPastRound != null) {
                     Column(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isMatrixMaximized) 6.dp else 10.dp)
                     ) {
-                        val isoWeek = remember(editingPastRound!!.openedAt) {
-                            IsoWeekUtils.fromEpochMillis(editingPastRound!!.openedAt)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = SurfaceWhite,
-                            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(DividerBorder)),
-                            shadowElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        if (!isMatrixMaximized) {
+                            val isoWeek = remember(editingPastRound!!.openedAt) {
+                                IsoWeekUtils.fromEpochMillis(editingPastRound!!.openedAt)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SurfaceWhite,
+                                border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(DividerBorder)),
+                                shadowElevation = 1.dp,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                HorizontalScrollableRow(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                    fillAvailableWidth = true,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            if (hasUnsavedSettlementChanges) {
-                                                pendingBackFromHistoryEdit = true
-                                                showDiscardConfirmDialog = true
-                                            } else {
-                                                viewModel.closePastRoundEditor()
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(strings.backToPastRounds, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (hasUnsavedSettlementChanges) {
+                                                    pendingBackFromHistoryEdit = true
+                                                    showDiscardConfirmDialog = true
+                                                } else {
+                                                    viewModel.closePastRoundEditor()
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(strings.backToPastRounds, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
+
+                                        Text(
+                                            text = strings.editingPastRoundTitle(isoWeek.weekOfYear, isoWeek.isoYear),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryNavy,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
 
-                                    Text(
-                                        text = strings.editingPastRoundTitle(isoWeek.weekOfYear, isoWeek.isoYear),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PrimaryNavy
-                                    )
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
                                     if (hasUnsavedSettlementChanges) {
-                                        AdminStatusBadge(
-                                            text = strings.unsavedChangesBadge,
-                                            type = AdminBadgeType.WARNING
-                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (hasUnsavedSettlementChanges) {
+                                            AdminStatusBadge(
+                                                text = strings.unsavedChangesBadge,
+                                                type = AdminBadgeType.WARNING
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -760,6 +785,8 @@ fun AdminVeggieTabScreen(
                             unitTypes = unitTypes,
                             allowCollapseSettingsCard = true,
                             scaleState = scaleState,
+                            isMaximized = isMatrixMaximized,
+                            onToggleMaximize = { onMatrixMaximizedChange(!isMatrixMaximized) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -828,6 +855,7 @@ fun AdminVeggieTabScreen(
                 }
             }
         }
+    }
     }
 
     if (showDiscardConfirmDialog) {
@@ -1038,99 +1066,124 @@ private fun RoundHistoryCard(
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cardMaxWidth = maxWidth
+            val isNarrow = cardMaxWidth < 680.dp
+
+            val infoColumn: @Composable (Modifier) -> Unit = { colModifier ->
+                Column(
+                    modifier = colModifier,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.weekOfYearLabel(isoWeek.weekOfYear, isoWeek.isoYear),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryNavy
+                        )
+                    }
+
                     Text(
-                        text = strings.weekOfYearLabel(isoWeek.weekOfYear, isoWeek.isoYear),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryNavy
+                        text = Formatting.formatTimestamp(round.openedAt),
+                        fontSize = 12.sp,
+                        color = TextSecondaryMuted
+                    )
+
+                    Text(
+                        text = "${strings.veggieCombinedFeeLabel}: ${Formatting.formatBrl(round.combinedFeeCents)} • ${strings.transporterLabel}: ${transporterName ?: strings.transporterExternal}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = AccentNavy
                     )
                 }
-
-                Text(
-                    text = Formatting.formatTimestamp(round.openedAt),
-                    fontSize = 12.sp,
-                    color = TextSecondaryMuted
-                )
-
-                Text(
-                    text = "${strings.veggieCombinedFeeLabel}: ${Formatting.formatBrl(round.combinedFeeCents)} • ${strings.transporterLabel}: ${transporterName ?: strings.transporterExternal}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = AccentNavy
-                )
             }
 
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (onExportBuyerPdf != null) {
-                    OutlinedButton(
-                        onClick = onExportBuyerPdf,
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
-                    ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryNavy)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.exportBuyerPdfBtn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
-                        if (round.buyerPdfExportedAt != null) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            ExportedBadgePill()
-                        }
-                    }
-                }
-
-                if (onExportWorkerPdf != null) {
-                    OutlinedButton(
-                        onClick = onExportWorkerPdf,
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
-                    ) {
-                        Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryNavy)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.exportWorkerPdfBtn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
-                        if (round.workerPdfExportedAt != null) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            ExportedBadgePill()
-                        }
-                    }
-                }
-
-                Button(
-                    onClick = onOpenInMatrix,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+            val actionButtons: @Composable (Modifier) -> Unit = { rowModifier ->
+                HorizontalScrollableRow(
+                    modifier = rowModifier,
+                    fillAvailableWidth = isNarrow,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = SurfaceWhite)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = strings.edit,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SurfaceWhite,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    if (onExportBuyerPdf != null) {
+                        OutlinedButton(
+                            onClick = onExportBuyerPdf,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryNavy)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(strings.exportBuyerPdfBtn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
+                            if (round.buyerPdfExportedAt != null) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                ExportedBadgePill()
+                            }
+                        }
+                    }
+
+                    if (onExportWorkerPdf != null) {
+                        OutlinedButton(
+                            onClick = onExportWorkerPdf,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                        ) {
+                            Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryNavy)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(strings.exportWorkerPdfBtn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
+                            if (round.workerPdfExportedAt != null) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                ExportedBadgePill()
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = onOpenInMatrix,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = SurfaceWhite)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = strings.edit,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SurfaceWhite,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            if (isNarrow) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    infoColumn(Modifier.fillMaxWidth())
+                    actionButtons(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    infoColumn(Modifier.weight(1f).padding(end = 12.dp))
+                    actionButtons(Modifier.widthIn(max = cardMaxWidth * 0.58f))
                 }
             }
         }

@@ -2,7 +2,6 @@ package de.joelneumann.lojinha.ui.screens.admin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +25,7 @@ import de.joelneumann.lojinha.domain.model.SystemSettings
 import de.joelneumann.lojinha.domain.model.User
 import de.joelneumann.lojinha.ui.components.general.HeaderBar
 import de.joelneumann.lojinha.ui.components.general.LogoutButton
+import de.joelneumann.lojinha.ui.utils.draggableHorizontalScroll
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.theme.*
 import de.joelneumann.lojinha.ui.viewmodel.admin.AdminNotesViewModel
@@ -149,6 +149,7 @@ fun AdminScreen(
     var pendingTabSwitch by remember { mutableStateOf<AdminTab?>(null) }
     var isExitAdminPending by remember { mutableStateOf(false) }
     var activePageScroller by remember { mutableStateOf<((Boolean) -> Boolean)?>(null) }
+    var isVeggieMatrixMaximized by remember { mutableStateOf(false) }
 
     val tabItems = remember(strings, notes, shoppingListItems, shoppingListViewModel, bulkBillingViewModel, veggieViewModel, settingsViewModel, notesViewModel) {
         buildList {
@@ -199,17 +200,22 @@ fun AdminScreen(
         }
     }
 
+    val commitTabSwitch = { targetTab: AdminTab ->
+        currentTab = targetTab
+        isVeggieMatrixMaximized = false
+        expandedProductId = null
+        expandedUserId = null
+        expandedTransactionId = null
+        activePageScroller = null
+        tabFocusTrigger++
+    }
+
     val handleTabSwitchRequest = { targetTab: AdminTab ->
         if (currentTab != targetTab) {
             if (hasUnsavedChanges) {
                 pendingTabSwitch = targetTab
             } else {
-                currentTab = targetTab
-                expandedProductId = null
-                expandedUserId = null
-                expandedTransactionId = null
-                activePageScroller = null
-                tabFocusTrigger++
+                commitTabSwitch(targetTab)
             }
         } else {
             expandedProductId = null
@@ -254,6 +260,9 @@ fun AdminScreen(
                     } else if (event.key == Key.Escape) {
                         if (pendingTabSwitch != null || isExitAdminPending) {
                             false
+                        } else if (currentTab == AdminTab.VEGGIE_ORDERS && isVeggieMatrixMaximized) {
+                            isVeggieMatrixMaximized = false
+                            true
                         } else if (expandedProductId != null || expandedUserId != null || expandedTransactionId != null) {
                             expandedProductId = null
                             expandedUserId = null
@@ -272,95 +281,107 @@ fun AdminScreen(
         val isMobile = maxWidth < MOBILE_BREAKPOINT
         val isNarrow = maxWidth < 750.dp
         val isCompact = maxWidth < 1100.dp
+        val isShortViewport = maxHeight < 760.dp
+        val showTopChrome = !(currentTab == AdminTab.VEGGIE_ORDERS && isVeggieMatrixMaximized)
+        val tabScrollState = rememberScrollState()
 
         Column(modifier = Modifier.fillMaxSize()) {
-            HeaderBar(
-                title = strings.adminPanel,
-                actions = {
-                    LogoutButton(
-                        onClick = handleExitAdminRequest
-                    )
-                }
-            )
+            if (showTopChrome) {
+                HeaderBar(
+                    title = strings.adminPanel,
+                    actions = {
+                        LogoutButton(
+                            onClick = handleExitAdminRequest
+                        )
+                    }
+                )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = if (isMobile) 10.dp else ScreenPadding, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tabItems.forEach { item ->
-                    val tab = item.tab
-                    val icon = item.icon
-                    val label = item.label
-                    val isSelected = currentTab == tab
-                    val shortcutLabel = item.keyLabel
-                    Box(
-                        modifier = Modifier
-                            .then(if (isCompact) Modifier.wrapContentWidth() else Modifier.weight(1f))
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) AccentNavy else SurfaceContainerHighLight)
-                            .focusProperties { canFocus = false }
-                            .clickable { handleTabSwitchRequest(tab) }
-                            .padding(
-                                horizontal = if (isNarrow) 10.dp else 14.dp,
-                                vertical = if (isNarrow) 8.dp else 10.dp
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 4.dp else 6.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceWhite)
+                        .draggableHorizontalScroll(tabScrollState)
+                        .padding(horizontal = if (isMobile) 10.dp else ScreenPadding, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabItems.forEach { item ->
+                        val tab = item.tab
+                        val icon = item.icon
+                        val label = item.label
+                        val isSelected = currentTab == tab
+                        val shortcutLabel = item.keyLabel
+                        Box(
+                            modifier = Modifier
+                                .then(if (isCompact) Modifier.wrapContentWidth() else Modifier.weight(1f))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) AccentNavy else SurfaceContainerHighLight)
+                                .focusProperties { canFocus = false }
+                                .clickable { handleTabSwitchRequest(tab) }
+                                .padding(
+                                    horizontal = if (isNarrow) 10.dp else 14.dp,
+                                    vertical = if (isNarrow) 8.dp else 10.dp
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (isSelected) SurfaceWhite else PrimaryNavy,
-                                modifier = Modifier.size(if (isNarrow) 15.dp else 16.dp)
-                            )
-                            Text(
-                                text = label,
-                                fontSize = if (isNarrow) 13.sp else 14.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) SurfaceWhite else PrimaryNavy,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (item.badgeCount != null && item.badgeCount > 0) {
-                                Text(
-                                    text = "(${item.badgeCount})",
-                                    fontSize = if (isNarrow) 12.sp else 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) SurfaceWhite else ColorWarningAmber,
-                                    maxLines = 1,
-                                    softWrap = false
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 4.dp else 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (isSelected) SurfaceWhite else PrimaryNavy,
+                                    modifier = Modifier.size(if (isNarrow) 15.dp else 16.dp)
                                 )
-                            }
-                            if (!isNarrow) {
                                 Text(
-                                    text = "($shortcutLabel)",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = if (isSelected) SurfaceWhite.copy(alpha = 0.45f) else PrimaryNavy.copy(alpha = 0.35f),
+                                    text = label,
+                                    fontSize = if (isNarrow) 13.sp else 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) SurfaceWhite else PrimaryNavy,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (item.badgeCount != null && item.badgeCount > 0) {
+                                    Text(
+                                        text = "(${item.badgeCount})",
+                                        fontSize = if (isNarrow) 12.sp else 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) SurfaceWhite else ColorWarningAmber,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                if (!isNarrow) {
+                                    Text(
+                                        text = "($shortcutLabel)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = if (isSelected) SurfaceWhite.copy(alpha = 0.45f) else PrimaryNavy.copy(alpha = 0.35f),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                HorizontalDivider(color = DividerBorder)
             }
 
-            HorizontalDivider(color = DividerBorder)
+            val contentPadding = when {
+                !showTopChrome -> PaddingValues(6.dp)
+                isMobile -> PaddingValues(10.dp)
+                isShortViewport && currentTab == AdminTab.VEGGIE_ORDERS -> PaddingValues(horizontal = ScreenPadding, vertical = 10.dp)
+                else -> PaddingValues(ScreenPadding)
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(if (isMobile) 10.dp else ScreenPadding)
+                    .padding(contentPadding)
             ) {
                 when (currentTab) {
                     AdminTab.NOTES -> {
@@ -467,7 +488,9 @@ fun AdminScreen(
                                 onExportVeggieOrdersCsv = onExportVeggieOrdersCsv,
                                 onOpenExportedPdf = onOpenExportedPdf,
                                 onRevealExportedFolder = onRevealExportedFolder,
-                                scaleService = scaleService
+                                scaleService = scaleService,
+                                isMatrixMaximized = isVeggieMatrixMaximized,
+                                onMatrixMaximizedChange = { isVeggieMatrixMaximized = it }
                             )
                         }
                     }
@@ -512,13 +535,9 @@ fun AdminScreen(
                 isExitAdminPending = false
                 onExitAdmin()
             } else if (pendingTabSwitch != null) {
-                activePageScroller = null
-                currentTab = pendingTabSwitch!!
+                val target = pendingTabSwitch!!
                 pendingTabSwitch = null
-                expandedProductId = null
-                expandedUserId = null
-                expandedTransactionId = null
-                tabFocusTrigger++
+                commitTabSwitch(target)
             }
         }
 

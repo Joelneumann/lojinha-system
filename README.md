@@ -171,9 +171,9 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * Edit modal with "Revert Changes" and unsaved changes tracking.
 
 #### 3. Shopping List Tab (`F3`)
-* **Source Filtering:** Filter entries by origin (`All`, `Lojinha`, or `DiningHall`) with live item counts per source.
+* **Source Filtering & Category Sorting:** Filter entries by origin (`All`, `Lojinha`, or `DiningHall`) with live item counts per source, and use **Sort by Category** (when viewing `All` or `DiningHall` with Dining Hall items present) to group Dining Hall items by their configured category order.
 * **Search & Quick-Add Bar:** Type to search active catalog products (ranked autocomplete suggestions with `Tab`, `Up`/`Down`, and `Enter` keyboard selection) or press `Enter` / click **Add** to create a custom non-catalog item.
-* **Quantity & Duplicate Handling:** Adding an item opens a unit-aware quantity modal (`pcs` for piece goods, `kg` for weighted goods, or freeform text for custom items). If the product or custom item is already on the list, the modal warns and pre-fills the existing quantity to update it in place.
+* **Quantity & Duplicate Handling:** Adding an item opens a quantity modal accepting arbitrary freeform text for all entries (both catalog-linked and custom items). If the product or custom item is already on the list, the modal warns and pre-fills the existing quantity to update it in place.
 * **Interactive List Management:**
   * Inline editing for both **Item / Product** name and **Quantity**, with `Tab` / `Shift+Tab` / `Enter` navigation across rows and automatic select-all on focus.
   * **Current Stock** column displaying live catalog stock (highlighted in crimson when stock is `<= 0`).
@@ -202,7 +202,7 @@ Lojinha's business logic, relational schemas, and financial rules are strictly m
 * 1-click **Execute Billing** runs an atomic batch transaction across all assigned members, logs individual debit transactions, and updates the `lastExecutionTime` tracker.
 
 #### 6. Veggie Orders Tab (`F6`)
-* Manage weekly **Veggie Order Rounds** (manual open/close/reopen/delete, or automated weekly opening via `VeggieRoundAutoScheduler` with configurable day, time, and default fees), dual-unit catalog products with thumbnails, custom unit types, supplier PDF exclusion (`excludeFromBuyerPdf`), separate packing sections (`separateBuyerPdfPacking`), and CSV import (`veggie_products.csv`).
+* Manage weekly **Veggie Order Rounds** (manual open/close/reopen/delete, multiple concurrent `CLOSED` rounds awaiting settlement alongside one `OPEN` round with a round switcher, or automated weekly opening via `VeggieRoundAutoScheduler` with configurable day, time, and default fees), dual-unit catalog products with thumbnails, custom unit types, supplier PDF exclusion (`excludeFromBuyerPdf`), separate packing sections (`separateBuyerPdfPacking`), and CSV import (`veggie_products.csv`).
 * Searchable **Add / Edit Order** modal for managing customer entries directly in the round.
 * Interactive settlement matrix with draft persistence, missing/zero price highlighting, `F10` / **Use Scale** weight capture (when a Toledo Prix 3 Plus scale is connected), Largest Remainder proportional cost distribution, equal fee splitting, transporter credit, and re-settlement differential corrections.
 * Export **Supplier Shopping List PDF** (respecting `excludeFromBuyerPdf` and rendering separate packing sections for users/products marked with `separateBuyerPdfPacking`), **Worker Sorting Matrix PDF** (using `User.veggieDisplayName` / `nickname`), and blank **Customer Order Form PDF**.
@@ -256,7 +256,7 @@ The desktop application includes an integrated **Ktor Netty Web Server** serving
 
 ### 📱 Customer, Supplier & Dining Hall Portals (PWA)
 * **Veggie Ordering & Favorites:** Browse active produce items, toggle personal favorites, place or update orders during `OPEN` rounds, and inspect past round history.
-* **Supplier Portal (Market Run):** Optional password-protected role (`buyerPasswordHash`) allowing a supplier to download the Supplier Shopping List PDF for a `CLOSED` round and save draft market prices/operation fees directly into the Admin Settlement Matrix via live SSE sync.
+* **Supplier Portal (Market Run):** Optional password-protected role (`buyerPasswordHash`) allowing a supplier to switch between pending `CLOSED` rounds, download the Supplier Shopping List PDF for a `CLOSED` round, and save draft market prices/operation fees directly into the Admin Settlement Matrix via live SSE sync.
 * **Dining Hall Portal:** Password-protected role (`diningHallPasswordHash`) for kitchen/dining hall staff to manage their categorized **Shopping List** (syncing directly into the Admin Shopping List under the `DiningHall` source with inline `Tab` quantity editing and collapsible category sections) and a reusable **Master List** with category management and CSV import/export.
 * **Account & Statements:** View live prepaid balance (with low/negative balance warning banners), paginated transaction history, and export A4 PDF account statements directly from the browser.
 * **Self-Service Settings & Notes:** Update personal nickname, PIN, language, secondary currency, and avatar, or submit product suggestions/notes to admins.

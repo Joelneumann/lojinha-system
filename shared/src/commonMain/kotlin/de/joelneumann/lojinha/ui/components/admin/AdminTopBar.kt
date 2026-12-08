@@ -19,11 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.components.general.SearchInputField
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.theme.AccentNavy
 import de.joelneumann.lojinha.ui.theme.DividerBorder
-import de.joelneumann.lojinha.ui.theme.MOBILE_BREAKPOINT
 import de.joelneumann.lojinha.ui.theme.PrimaryNavy
 import de.joelneumann.lojinha.ui.theme.SurfaceWhite
 
@@ -59,7 +59,8 @@ fun CompactCsvExportButton(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = PrimaryNavy,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -80,9 +81,9 @@ fun AdminTopBar(
     focusRequester: FocusRequester? = null
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val isMobile = maxWidth < MOBILE_BREAKPOINT
+        val isCompactWidth = maxWidth < 960.dp
 
-        if (isMobile) {
+        if (isCompactWidth) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -96,13 +97,14 @@ fun AdminTopBar(
                     modifier = Modifier.fillMaxWidth().height(44.dp)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                HorizontalScrollableRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    fillAvailableWidth = true,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxHeight(),
+                        modifier = Modifier.height(38.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -117,10 +119,12 @@ fun AdminTopBar(
                         }
                     }
 
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxHeight()
+                        modifier = Modifier.height(38.dp)
                     ) {
                         if (onExportCsv != null) {
                             CompactCsvExportButton(
@@ -137,7 +141,14 @@ fun AdminTopBar(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.fillMaxHeight()
                             ) {
-                                Text(actionButtonText, color = SurfaceWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                                Text(
+                                    text = actionButtonText,
+                                    color = SurfaceWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -146,7 +157,7 @@ fun AdminTopBar(
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -185,7 +196,14 @@ fun AdminTopBar(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxHeight()
                     ) {
-                        Text(actionButtonText, color = SurfaceWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            text = actionButtonText,
+                            color = SurfaceWhite,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

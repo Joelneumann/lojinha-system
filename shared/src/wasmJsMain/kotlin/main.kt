@@ -66,6 +66,7 @@ fun main() {
         val billingListRepository = remember { HttpBillingListRepository(adminNetworkClient) }
         val adminNoteRepository = remember { HttpAdminNoteRepository(adminNetworkClient) }
         val shoppingListRepository = remember { HttpShoppingListRepository(adminNetworkClient) }
+        val adminDiningHallCategoryRepository = remember { HttpAdminDiningHallCategoryRepository(adminNetworkClient) }
         val veggieOrderRepository = remember { HttpVeggieOrderRepository(adminNetworkClient) }
         val settingsRepository = remember { HttpSettingsRepository(adminNetworkClient) }
 
@@ -439,7 +440,14 @@ fun main() {
                         WebPortalScreen.ADMIN_PANEL -> {
                             val notesViewModel = remember { AdminNotesViewModel(adminNoteRepository) }
                             val productsViewModel = remember { AdminProductsViewModel(productRepository, settingsRepository) }
-                            val shoppingListViewModel = remember { AdminShoppingListViewModel(shoppingListRepository, productRepository, adminNoteRepository) }
+                            val shoppingListViewModel = remember {
+                                AdminShoppingListViewModel(
+                                    shoppingListRepository,
+                                    productRepository,
+                                    adminNoteRepository,
+                                    adminDiningHallCategoryRepository
+                                )
+                            }
                             val usersViewModel = remember { AdminUsersViewModel(userRepository, transactionRepository, settingsRepository) }
                             val transactionsViewModel = remember { AdminTransactionsViewModel(transactionRepository, userRepository, productRepository) }
                             val bulkBillingViewModel = remember { AdminBulkBillingViewModel(billingListRepository, userRepository, transactionRepository) }

@@ -177,6 +177,7 @@ class BackupRestoreService(
             finalFolder.apply { mkdirs() }
         }
 
+        try {
         val converters = Converters()
 
         // 1. Export Products
@@ -429,15 +430,49 @@ class BackupRestoreService(
         writeCsvFile(veggieOrdersCsv, veggieOrderLines)
 
         if (isOverwriteLatest) {
-            if (finalFolder.exists()) {
-                finalFolder.deleteRecursively()
-            }
-            if (!exportFolder.renameTo(finalFolder)) {
-                exportFolder.copyRecursively(finalFolder, overwrite = true)
+            replaceLatestCsvFolder(exportFolder, finalFolder)
+        }
+        } finally {
+            if (isOverwriteLatest && exportFolder.exists()) {
                 exportFolder.deleteRecursively()
             }
         }
         finalFolder
+    }
+
+    private suspend fun replaceLatestCsvFolder(exportFolder: File, finalFolder: File) {
+        val maxAttempts = 3
+        var lastError: Exception? = null
+        for (attempt in 1..maxAttempts) {
+            try {
+                if (finalFolder.exists()) {
+                    finalFolder.deleteRecursively()
+                }
+                if (!finalFolder.exists() && exportFolder.renameTo(finalFolder)) {
+                    return
+                }
+                if (!finalFolder.exists()) {
+                    finalFolder.mkdirs()
+                }
+                val exportedFiles = exportFolder.listFiles()?.filter { it.isFile }.orEmpty()
+                for (srcFile in exportedFiles) {
+                    val destFile = File(finalFolder, srcFile.name)
+                    java.nio.file.Files.copy(
+                        srcFile.toPath(),
+                        destFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+                return
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                lastError = e
+                if (attempt < maxAttempts) {
+                    kotlinx.coroutines.delay(150L)
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("Failed to replace CSV export directory: ${finalFolder.absolutePath}")
     }
 
     private fun getTableColumns(connection: androidx.sqlite.SQLiteConnection, tableName: String): Set<String> {

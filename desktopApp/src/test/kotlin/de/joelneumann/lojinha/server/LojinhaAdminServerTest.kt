@@ -598,6 +598,83 @@ class LojinhaAdminServerTest {
             .build()
         val adminLockedRes = client.send(adminFromOtherIpReq, HttpResponse.BodyHandlers.ofString())
         assertEquals(429, adminLockedRes.statusCode())
+
+        // A DIFFERENT user behind the SAME shared NAT IP (1.2.3.4) must NOT be locked out after 5 Admin failures!
+        val aliceFromSameNatIpReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", "1.2.3.4")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        val aliceSameIpRes = client.send(aliceFromSameNatIpReq, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, aliceSameIpRes.statusCode())
+    }
+
+    @Test
+    fun testSharedNatIpStillLocksAfterBurstPasswordSprayAcrossAccounts() {
+        val sprayIp = "10.20.30.40"
+        // 25 failed attempts across distinct identifiers from the same IP should trigger the IP-level lockout
+        repeat(25) { idx ->
+            val req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:$testPort/api/login"))
+                .header("Content-Type", "application/json")
+                .header("CF-Connecting-IP", sprayIp)
+                .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"SprayUser$idx","password":"bad"}"""))
+                .build()
+            val res = client.send(req, HttpResponse.BodyHandlers.ofString())
+            assertEquals(401, res.statusCode())
+        }
+
+        // 26th attempt from the spraying IP even on a valid user must be rate-limited (429)
+        val blockedReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        val blockedRes = client.send(blockedReq, HttpResponse.BodyHandlers.ofString())
+        assertEquals(429, blockedRes.statusCode())
+    }
+
+    @Test
+    fun testValidLoginDoesNotResetIpSprayCounter() {
+        val sprayIp = "10.20.30.41"
+        // 24 failed attempts from the same IP across distinct identifiers (1 shy of IP lockout)
+        repeat(24) { idx ->
+            val req = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:$testPort/api/login"))
+                .header("Content-Type", "application/json")
+                .header("CF-Connecting-IP", sprayIp)
+                .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"SprayProbe$idx","password":"bad"}"""))
+                .build()
+            assertEquals(401, client.send(req, HttpResponse.BodyHandlers.ofString()).statusCode())
+        }
+
+        // One valid login from the same IP must succeed without resetting the IP's spray count
+        val validReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        assertEquals(200, client.send(validReq, HttpResponse.BodyHandlers.ofString()).statusCode())
+
+        // The 25th failure still hits the IP lockout tier, blocking the 26th attempt
+        val finalFailReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"SprayProbe24","password":"bad"}"""))
+            .build()
+        assertEquals(401, client.send(finalFailReq, HttpResponse.BodyHandlers.ofString()).statusCode())
+
+        val lockedReq = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:$testPort/api/login"))
+            .header("Content-Type", "application/json")
+            .header("CF-Connecting-IP", sprayIp)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"Alice","password":"1234"}"""))
+            .build()
+        assertEquals(429, client.send(lockedReq, HttpResponse.BodyHandlers.ofString()).statusCode())
     }
 
     private fun extractCookie(res: HttpResponse<*>, cookieName: String): String {
@@ -2300,6 +2377,18 @@ class LojinhaAdminServerTest {
             override suspend fun getSettings(): SystemSettings = dhSettings
             override suspend fun updateSettings(settings: SystemSettings, notifyDataChanged: Boolean) {}
         }
+        val dhCategories = listOf(
+            DiningHallCategory(id = "cat-1", name = "Limpeza", sortOrder = 0),
+            DiningHallCategory(id = "cat-2", name = "Bebidas", sortOrder = 1)
+        )
+        val isolatedCategoryRepo = object : DiningHallCategoryRepository {
+            override fun getCategoriesFlow(): Flow<List<DiningHallCategory>> = flowOf(dhCategories)
+            override suspend fun getAllCategories(): List<DiningHallCategory> = dhCategories
+            override suspend fun addCategory(category: DiningHallCategory) {}
+            override suspend fun renameCategory(id: String, newName: String) {}
+            override suspend fun updateCategoriesOrder(categories: List<DiningHallCategory>) {}
+            override suspend fun deleteCategory(id: String) {}
+        }
         val isolatedServer = LojinhaAdminServer(
             productRepository = fakeProductRepo,
             userRepository = fakeUserRepo,
@@ -2308,6 +2397,7 @@ class LojinhaAdminServerTest {
             settingsRepository = dhSettingsRepo,
             shoppingListRepository = isolatedShoppingRepo,
             diningHallMasterRepository = isolatedMasterRepo,
+            diningHallCategoryRepository = isolatedCategoryRepo,
             port = isolatedPort,
             sessionStoreFile = null
         )
@@ -2379,6 +2469,42 @@ class LojinhaAdminServerTest {
                 HttpResponse.BodyHandlers.ofString()
             )
             assertEquals(403, deleteLojinhaAttempt.statusCode())
+
+            // Admin categories endpoint rejects Dining Hall session and succeeds for Admin session
+            val dhCatAttempt = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/admin/shopping-list/dining-hall-categories"))
+                    .header("Cookie", dhCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(401, dhCatAttempt.statusCode())
+
+            val adminLogin = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/login"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"identifier":"admin","password":"AdminSecret#99"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, adminLogin.statusCode())
+            val adminCookie = adminLogin.headers().allValues("Set-Cookie")
+                .first { it.startsWith("lojinha_admin_session=") }
+                .substringBefore(";")
+
+            val adminCatRes = client.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:$isolatedPort/api/admin/shopping-list/dining-hall-categories"))
+                    .header("Cookie", adminCookie)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            )
+            assertEquals(200, adminCatRes.statusCode())
+            val fetchedCats = testJson.decodeFromString<List<DiningHallCategory>>(adminCatRes.body())
+            assertEquals(listOf("Limpeza", "Bebidas"), fetchedCats.map { it.name })
         } finally {
             isolatedServer.stop()
             Thread.sleep(200)

@@ -184,6 +184,8 @@ Single-row configuration entity persisted in Room SQLite.
 | `adminPasswordHash` | `String` | SHA-256 of `"admin"` | Master admin password hash. |
 | `buyerPasswordHash` | `String` | `""` | Optional Supplier Portal password hash (enables the scoped Supplier Portal role when non-blank). |
 | `buyerLoginName` | `String` | `"Supplier"` | Dynamic login identifier for the Supplier Portal (case/accent-insensitive, reserved alongside `"Admin"` against all user names and nicknames). |
+| `diningHallPasswordHash` | `String` | `""` | Optional Dining Hall Portal password hash (enables the scoped Dining Hall Portal role when non-blank). |
+| `diningHallLoginName` | `String` | `"DiningHall"` | Dynamic login identifier for the Dining Hall Portal (case/accent-insensitive, reserved alongside `"Admin"` against all user names and nicknames). |
 | `globalMarkupPercent` | `Double` | `0.0` | Default markup percentage applied to catalog items without custom markup. |
 | `usdExchangeRate` | `Double` | `0.18` | Conversion rate: 1 BRL = X USD (manual or via API). |
 | `eurExchangeRate` | `Double` | `0.16` | Conversion rate: 1 BRL = X EUR (manual or via API). |
@@ -268,7 +270,7 @@ Maintains a persistent, ordered restocking list in the `shopping_list_items` tab
 | `id` | `String` (UUID) | Unique primary key. |
 | `productId` | `String?` (UUID) | Optional reference to an existing catalog `Product` (`null` for custom non-catalog items). |
 | `name` | `String` | Display item or product name. |
-| `quantity` | `String` | Required restock quantity (formatted with unit suffix for catalog items, e.g., `10 pcs` or `2,5 kg`, or freeform text for custom items). |
+| `quantity` | `String` | Required restock quantity (arbitrary freeform text for all entries, e.g., `10 pcs`, `2,5 kg`, or `2 boxes`). |
 | `source` | `ShoppingListSource` | Origin of the entry: `LOJINHA` (store restock) or `DINING_HALL` (submitted via the Dining Hall Portal). |
 | `category` | `String?` | Optional section/category name (used for grouping Dining Hall items). |
 | `sortOrder` | `Int` | Persistent manual display order (updated via drag-and-drop). |

@@ -131,6 +131,7 @@ class JSerialCommScaleService : ScaleService {
             var lastGrams: Long? = null
             var consecutiveSameCount = 0
             var consecutiveNoFramePolls = 0
+            val connectionLogTracker = ScaleConnectionLogTracker()
 
             fun resetOpenPort(
                 status: ScaleConnectionStatus = ScaleConnectionStatus.DISCONNECTED,
@@ -145,6 +146,7 @@ class JSerialCommScaleService : ScaleService {
                 lastGrams = null
                 consecutiveSameCount = 0
                 consecutiveNoFramePolls = 0
+                connectionLogTracker.onDisconnected()
                 _state.update {
                     it.copy(
                         connectionStatus = status,
@@ -206,9 +208,15 @@ class JSerialCommScaleService : ScaleService {
 
                     val port = openPort ?: continue
                     try {
-                        val written = port.writeBytes(enqPayload, enqPayload.size)
-                        if (written < 1 || !port.isOpen) {
-                            AppLogger.warn("Scale", "Serial write failed on ${port.systemPortName}; reconnecting")
+                        val writeSucceeded = writeEnqWithRetry(
+                            retryDelayMs = WRITE_RETRY_DELAY_MS,
+                            isPortOpen = { port.isOpen },
+                            writeAttempt = { port.writeBytes(enqPayload, enqPayload.size) }
+                        )
+                        if (!writeSucceeded) {
+                            if (connectionLogTracker.shouldLogDisconnectWarn()) {
+                                AppLogger.warn("Scale", "Serial write failed on ${port.systemPortName}; reconnecting")
+                            }
                             resetOpenPort()
                             delay(RECONNECT_INTERVAL_MS)
                             continue
@@ -217,7 +225,9 @@ class JSerialCommScaleService : ScaleService {
                         delay(FRAME_WAIT_MS)
                         val bytesRead = port.readBytes(readScratch, readScratch.size)
                         if (bytesRead < 0) {
-                            AppLogger.warn("Scale", "Serial read error on ${port.systemPortName}; reconnecting")
+                            if (connectionLogTracker.shouldLogDisconnectWarn()) {
+                                AppLogger.warn("Scale", "Serial read error on ${port.systemPortName}; reconnecting")
+                            }
                             resetOpenPort()
                             delay(RECONNECT_INTERVAL_MS)
                             continue
@@ -232,6 +242,9 @@ class JSerialCommScaleService : ScaleService {
                         val frame = if (bytesRead > 0) Prix3ProtocolParser.extractLatestFrame(buffer) else null
                         if (frame != null) {
                             consecutiveNoFramePolls = 0
+                            if (connectionLogTracker.onConnected()) {
+                                AppLogger.info("Scale", "Connected to ${port.systemPortName}")
+                            }
                             val isStable = when (frame.status) {
                                 ScaleReadingStatus.OK, ScaleReadingStatus.ZERO -> {
                                     if (lastGrams == frame.grams) {
@@ -271,7 +284,9 @@ class JSerialCommScaleService : ScaleService {
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
-                        AppLogger.warn("Scale", "Serial polling exception: ${e.message}")
+                        if (connectionLogTracker.shouldLogDisconnectWarn()) {
+                            AppLogger.warn("Scale", "Serial polling exception: ${e.message}")
+                        }
                         resetOpenPort(status = ScaleConnectionStatus.ERROR, error = e.message)
                         delay(RECONNECT_INTERVAL_MS)
                         continue
@@ -360,10 +375,52 @@ class JSerialCommScaleService : ScaleService {
     companion object {
         private const val POLL_INTERVAL_MS = 180L
         private const val FRAME_WAIT_MS = 60L
+        private const val WRITE_RETRY_DELAY_MS = 50L
         private const val READ_TIMEOUT_MS = 120
         private const val WRITE_TIMEOUT_MS = 120
         private const val RECONNECT_INTERVAL_MS = 1500L
         private const val STABLE_CONSECUTIVE_READINGS = 2
         private const val MAX_NO_FRAME_POLLS_BEFORE_DISCONNECT = 10
     }
+}
+
+/**
+ * Tracks serial scale connection state transitions to prevent repeated reconnect WARN spam
+ * while ensuring initial connections and post-disconnect recoveries are logged once.
+ */
+internal class ScaleConnectionLogTracker {
+    private var isConnected = false
+    private var hasLoggedDisconnectWarn = false
+
+    fun onConnected(): Boolean {
+        val transitioned = !isConnected
+        isConnected = true
+        hasLoggedDisconnectWarn = false
+        return transitioned
+    }
+
+    fun onDisconnected() {
+        isConnected = false
+    }
+
+    fun shouldLogDisconnectWarn(): Boolean {
+        if (hasLoggedDisconnectWarn) return false
+        hasLoggedDisconnectWarn = true
+        return true
+    }
+}
+
+internal suspend fun writeEnqWithRetry(
+    retryDelayMs: Long,
+    isPortOpen: () -> Boolean,
+    writeAttempt: () -> Int
+): Boolean {
+    var written = writeAttempt()
+    if (written < 1 && isPortOpen()) {
+        delay(retryDelayMs)
+        if (isPortOpen()) {
+            written = writeAttempt()
+        }
+    }
+    return written >= 1 && isPortOpen()
 }

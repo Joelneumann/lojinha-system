@@ -50,10 +50,16 @@ fun DisabledProductCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Row(
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
+            ) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = product.name,
@@ -100,7 +106,9 @@ fun DisabledProductCard(
                                 text = strings.history,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = PrimaryNavy
+                                color = PrimaryNavy,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -122,7 +130,7 @@ fun DisabledProductCard(
                             tint = SurfaceWhite,
                             modifier = Modifier.size(14.dp)
                         )
-                        Text(strings.enableProduct, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                        Text(strings.enableProduct, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, maxLines = 1, softWrap = false)
                     }
                 }
             }
