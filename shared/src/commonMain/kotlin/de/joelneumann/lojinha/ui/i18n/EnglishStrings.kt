@@ -949,6 +949,8 @@ object EnglishStrings : AppStrings {
     override val showBuyerOverviewBtn = "Show Supplier Overview"
     override val hideRoundSettingsBtn = "Hide Round Settings"
     override val showRoundSettingsBtn = "Show Round Settings"
+    override val maximizeMatrixBtn = "Maximize Matrix"
+    override val restoreMatrixBtn = "Exit Full View"
     override val customerPortalTabOrder = "Veggie Order"
     override val customerPortalTabVeggieHistory = "Veggie Order History"
     override val customerPortalTabStoreHistory = "Lojinha Store Transactions"

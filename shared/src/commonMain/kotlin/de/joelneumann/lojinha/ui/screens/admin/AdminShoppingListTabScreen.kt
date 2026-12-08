@@ -54,6 +54,7 @@ import de.joelneumann.lojinha.ui.components.admin.AdminCountPill
 import de.joelneumann.lojinha.ui.components.admin.shoppinglist.ShoppingListExportApprovalDialog
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
 import de.joelneumann.lojinha.ui.components.general.ConfirmationDialog
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.components.general.SearchInputField
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.i18n.LanguageManager
@@ -245,7 +246,7 @@ fun AdminShoppingListTabScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isCompact = maxWidth < 760.dp
+        val isCompact = maxWidth < 920.dp
 
         Column(
             modifier = Modifier
@@ -300,7 +301,7 @@ fun AdminShoppingListTabScreen(
                             focusManager.clearFocus()
                             showClearAllConfirm = true
                         },
-                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             } else {
@@ -339,8 +340,9 @@ fun AdminShoppingListTabScreen(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            HorizontalScrollableRow(
                 modifier = Modifier.fillMaxWidth(),
+                fillAvailableWidth = true,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -367,6 +369,8 @@ fun AdminShoppingListTabScreen(
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) SurfaceWhite else PrimaryNavy,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -873,18 +877,18 @@ private fun ShoppingListToolbarActions(
     val fontSize = if (isCompact) 12.sp else 14.sp
     val shape = RoundedCornerShape(if (isCompact) 10.dp else 12.dp)
     val padding = if (isCompact) PaddingValues(horizontal = 12.dp, vertical = 6.dp) else ButtonDefaults.ContentPadding
+    val rowHeight = if (isCompact) 40.dp else 56.dp
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = if (isCompact) Arrangement.SpaceBetween else Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val content: @Composable RowScope.() -> Unit = {
         AdminCountPill(
             text = countText,
-            modifier = Modifier.fillMaxHeight()
+            modifier = Modifier.height(rowHeight)
         )
+        if (isCompact) {
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         Row(
-            modifier = Modifier.fillMaxHeight(),
+            modifier = Modifier.height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -908,7 +912,8 @@ private fun ShoppingListToolbarActions(
                     color = SurfaceWhite,
                     fontWeight = FontWeight.Bold,
                     fontSize = fontSize,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             OutlinedButton(
@@ -930,10 +935,28 @@ private fun ShoppingListToolbarActions(
                     text = clearAllLabel,
                     fontWeight = FontWeight.Bold,
                     fontSize = fontSize,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
+    }
+
+    if (isCompact) {
+        HorizontalScrollableRow(
+            modifier = modifier,
+            fillAvailableWidth = true,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
     }
 }
 

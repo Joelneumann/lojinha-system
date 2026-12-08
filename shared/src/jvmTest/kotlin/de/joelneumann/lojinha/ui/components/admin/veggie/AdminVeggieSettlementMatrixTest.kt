@@ -77,4 +77,17 @@ class AdminVeggieSettlementMatrixTest {
         assertFalse(shouldHighlightMissingPrice(VeggieRoundStatus.CLOSED, "4,50", "0,00"))
         assertFalse(shouldHighlightMissingPrice(VeggieRoundStatus.SETTLED, "", "15,00"))
     }
+
+    @Test
+    fun testCompactMatrixMetricsAreStrictlyTighterThanNormalMetrics() {
+        val normal = matrixLayoutMetrics(isCompactHeight = false)
+        val compact = matrixLayoutMetrics(isCompactHeight = true)
+
+        assertTrue(compact.headerHeight < normal.headerHeight)
+        assertTrue(compact.inputHeight < normal.inputHeight)
+        assertTrue(compact.rowVerticalPadding < normal.rowVerticalPadding)
+        assertTrue(compact.cellVerticalSpacing < normal.cellVerticalSpacing)
+        assertTrue(compact.rowDividerHeight < normal.rowDividerHeight)
+        assertTrue(compact.productNameMaxLines <= normal.productNameMaxLines)
+    }
 }

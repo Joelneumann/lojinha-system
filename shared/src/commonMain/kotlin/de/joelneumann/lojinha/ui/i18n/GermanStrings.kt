@@ -949,6 +949,8 @@ object GermanStrings : AppStrings {
     override val showBuyerOverviewBtn = "Lieferanten-Übersicht einblenden"
     override val hideRoundSettingsBtn = "Runden-Einstellungen ausblenden"
     override val showRoundSettingsBtn = "Runden-Einstellungen einblenden"
+    override val maximizeMatrixBtn = "Matrix maximieren"
+    override val restoreMatrixBtn = "Vollansicht verlassen"
     override val customerPortalTabOrder = "Gemüsebestellung"
     override val customerPortalTabVeggieHistory = "Bestellhistorie (Gemüse)"
     override val customerPortalTabStoreHistory = "Lojinha-Kontoauszug"

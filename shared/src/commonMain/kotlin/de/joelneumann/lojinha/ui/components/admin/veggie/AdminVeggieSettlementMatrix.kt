@@ -12,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,6 +67,7 @@ import de.joelneumann.lojinha.ui.components.admin.DualUnitBadge
 import de.joelneumann.lojinha.ui.components.general.AppHorizontalScrollbar
 import de.joelneumann.lojinha.ui.components.general.AppVerticalScrollbar
 import de.joelneumann.lojinha.ui.components.general.ConfirmationDialog
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.components.general.ScaleStatusBar
 import de.joelneumann.lojinha.ui.components.veggie.filterVeggieAmountInput
 import de.joelneumann.lojinha.ui.i18n.I18n
@@ -76,6 +76,7 @@ import de.joelneumann.lojinha.ui.theme.*
 import de.joelneumann.lojinha.ui.utils.Formatting
 import de.joelneumann.lojinha.ui.utils.IsoWeekUtils
 import de.joelneumann.lojinha.ui.utils.currentTimeMillis
+import de.joelneumann.lojinha.ui.utils.draggableHorizontalScroll
 import de.joelneumann.lojinha.ui.utils.filterAndRankUsers
 import de.joelneumann.lojinha.ui.utils.filterAndRankVeggieProducts
 import de.joelneumann.lojinha.ui.utils.sortedByAccentInsensitive
@@ -91,6 +92,54 @@ private val COL_EFFECTIVE_PRICE_WIDTH = 130.dp
 private val COL_DIVIDER_WIDTH = 26.dp
 private val COL_SCROLLBAR_GUTTER = 14.dp
 private val OVERVIEW_TOTAL_WIDTH = COL_TOTAL_QTY_WIDTH + COL_MARKET_PRICE_WIDTH + COL_TOTAL_SPENT_WIDTH + COL_EFFECTIVE_PRICE_WIDTH + COL_SCROLLBAR_GUTTER
+
+internal data class MatrixLayoutMetrics(
+    val headerHeight: Dp,
+    val rowVerticalPadding: Dp,
+    val cellVerticalSpacing: Dp,
+    val inputHeight: Dp,
+    val rowDividerHeight: Dp,
+    val inputFontSize: TextUnit,
+    val microLabelFontSize: TextUnit,
+    val productNameFontSize: TextUnit,
+    val productNameMaxLines: Int,
+    val footerFeeVerticalPadding: Dp,
+    val footerTotalVerticalPadding: Dp,
+    val footerDividerHeight: Dp
+)
+
+internal fun matrixLayoutMetrics(isCompactHeight: Boolean): MatrixLayoutMetrics =
+    if (isCompactHeight) {
+        MatrixLayoutMetrics(
+            headerHeight = 64.dp,
+            rowVerticalPadding = 2.dp,
+            cellVerticalSpacing = 1.dp,
+            inputHeight = 28.dp,
+            rowDividerHeight = 40.dp,
+            inputFontSize = 11.5.sp,
+            microLabelFontSize = 9.5.sp,
+            productNameFontSize = 12.sp,
+            productNameMaxLines = 1,
+            footerFeeVerticalPadding = 4.dp,
+            footerTotalVerticalPadding = 5.dp,
+            footerDividerHeight = 22.dp
+        )
+    } else {
+        MatrixLayoutMetrics(
+            headerHeight = 76.dp,
+            rowVerticalPadding = 3.dp,
+            cellVerticalSpacing = 2.dp,
+            inputHeight = 32.dp,
+            rowDividerHeight = 46.dp,
+            inputFontSize = 12.5.sp,
+            microLabelFontSize = 10.sp,
+            productNameFontSize = 13.sp,
+            productNameMaxLines = 2,
+            footerFeeVerticalPadding = 5.dp,
+            footerTotalVerticalPadding = 6.dp,
+            footerDividerHeight = 26.dp
+        )
+    }
 
 private data class FocusedMatrixCell(
     val entryId: String,
@@ -135,6 +184,8 @@ fun AdminVeggieSettlementMatrix(
     unitTypes: List<VeggieUnitType> = emptyList(),
     allowCollapseSettingsCard: Boolean = false,
     scaleState: ScaleUiState? = null,
+    isMaximized: Boolean = false,
+    onToggleMaximize: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = I18n.current
@@ -148,7 +199,24 @@ fun AdminVeggieSettlementMatrix(
     var showAddEntryDialog by remember(round.id, round.status) { mutableStateOf(false) }
     var transporterDropdownExpanded by remember { mutableStateOf(false) }
     var showRoundSettings by remember { mutableStateOf(true) }
+    var settingsWasOpenBeforeMaximize by remember { mutableStateOf(true) }
     var showBuyerOverview by remember { mutableStateOf(true) }
+
+    LaunchedEffect(isMaximized) {
+        if (!isMaximized && !showRoundSettings && settingsWasOpenBeforeMaximize) {
+            showRoundSettings = true
+        }
+    }
+
+    val handleToggleMaximize: (() -> Unit)? = onToggleMaximize?.let { toggle ->
+        {
+            if (!isMaximized) {
+                settingsWasOpenBeforeMaximize = showRoundSettings
+                showRoundSettings = false
+            }
+            toggle()
+        }
+    }
 
     val animatedOverviewWidth by animateDpAsState(
         targetValue = if (showBuyerOverview) OVERVIEW_TOTAL_WIDTH else 0.dp,
@@ -294,7 +362,7 @@ fun AdminVeggieSettlementMatrix(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .onPreviewKeyEvent { keyEvent ->
@@ -307,9 +375,37 @@ fun AdminVeggieSettlementMatrix(
                 } else {
                     false
                 }
-            },
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            }
     ) {
+        val isCompactHeight = isMaximized || maxHeight < 560.dp
+        val metrics = matrixLayoutMetrics(isCompactHeight)
+        val matrixSectionSpacing = if (isCompactHeight) 6.dp else 10.dp
+
+        val renderScaleStatusBar: @Composable () -> Unit = {
+            val activeCell = focusedCell
+            val isCellWeightReady = activeCell != null &&
+                entries.any { it.id == activeCell.entryId } &&
+                isWeightCell(activeCell)
+            val matrixHintText = when {
+                activeCell == null || entries.none { it.id == activeCell.entryId } -> strings.scaleSelectCellHint
+                !isWeightCell(activeCell) -> strings.scaleNonWeightCellHint
+                else -> null
+            }
+            ScaleStatusBar(
+                scaleState = scaleState,
+                actionLabel = strings.scaleUseMatrixBtn,
+                actionEnabled = canApplyScaleToFocusedCell(),
+                onActionClick = { applyScaleToFocusedCell() },
+                hintText = matrixHintText,
+                isInputActive = isCellWeightReady,
+                compact = true
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(matrixSectionSpacing)
+        ) {
         // 1. Round Lifecycle & PDF Export Header Card
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -330,15 +426,12 @@ fun AdminVeggieSettlementMatrix(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(if (isCompactHeight) 12.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                val roundTitleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
                     Row(
+                        modifier = titleModifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -349,9 +442,11 @@ fun AdminVeggieSettlementMatrix(
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = strings.weekOfYearLabel(isoWeek.weekOfYear, isoWeek.isoYear),
@@ -385,10 +480,14 @@ fun AdminVeggieSettlementMatrix(
                             )
                         }
                     }
+                }
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                val roundActionsRow: @Composable (Modifier) -> Unit = { actionsModifier ->
+                    HorizontalScrollableRow(
+                        modifier = actionsModifier,
+                        fillAvailableWidth = true,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(
                             onClick = { showAddEntryDialog = true },
@@ -397,7 +496,7 @@ fun AdminVeggieSettlementMatrix(
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = PrimaryNavy)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.addOrEditOrderBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                            Text(strings.addOrEditOrderBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy, maxLines = 1, softWrap = false)
                         }
 
                         when (round.status) {
@@ -413,7 +512,7 @@ fun AdminVeggieSettlementMatrix(
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = ColorDangerCrimson)
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text(strings.deleteRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorDangerCrimson)
+                                            Text(strings.deleteRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorDangerCrimson, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 } else {
@@ -443,7 +542,7 @@ fun AdminVeggieSettlementMatrix(
                                     ) {
                                         Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp), tint = SurfaceWhite)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(strings.closeRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                                        Text(strings.closeRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -483,7 +582,7 @@ fun AdminVeggieSettlementMatrix(
                                     val reopenTint = if (canReopenRound) PrimaryNavy else TextSecondaryMuted
                                     Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = reopenTint)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.reopenRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = reopenTint)
+                                    Text(strings.reopenRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = reopenTint, maxLines = 1, softWrap = false)
                                 }
 
                                 if (entries.isEmpty()) {
@@ -497,7 +596,7 @@ fun AdminVeggieSettlementMatrix(
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = ColorDangerCrimson)
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text(strings.deleteRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorDangerCrimson)
+                                            Text(strings.deleteRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorDangerCrimson, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 } else {
@@ -509,7 +608,7 @@ fun AdminVeggieSettlementMatrix(
                                     ) {
                                         Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = SurfaceWhite)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(strings.settleAndChargeBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                                        Text(strings.settleAndChargeBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -533,10 +632,29 @@ fun AdminVeggieSettlementMatrix(
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = SurfaceWhite)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.updateSettledRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                                    Text(strings.updateSettledRoundBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
+                    }
+                }
+
+                if (this@BoxWithConstraints.maxWidth < 680.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        roundTitleBlock(Modifier.fillMaxWidth())
+                        roundActionsRow(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        roundTitleBlock(Modifier)
+                        roundActionsRow(Modifier.weight(1f))
                     }
                 }
 
@@ -641,98 +759,165 @@ fun AdminVeggieSettlementMatrix(
             }
 
             if (allowCollapseSettingsCard) {
-                Box(
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (scaleState != null && scaleState.config.enabled && entries.isNotEmpty()) {
-                        val activeCell = focusedCell
-                        val isCellWeightReady = activeCell != null &&
-                            entries.any { it.id == activeCell.entryId } &&
-                            isWeightCell(activeCell)
-                        val matrixHintText = when {
-                            activeCell == null || entries.none { it.id == activeCell.entryId } -> strings.scaleSelectCellHint
-                            !isWeightCell(activeCell) -> strings.scaleNonWeightCellHint
-                            else -> null
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        val showScale = scaleState != null && scaleState.config.enabled && entries.isNotEmpty()
+                        val showRoundPill = isMaximized && !showRoundSettings
+                        if (showScale || showRoundPill) {
+                            HorizontalScrollableRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (showRoundPill) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = SurfaceWhite,
+                                        border = BorderStroke(1.dp, DividerBorder)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "W${isoWeek.weekOfYear} · ${isoWeek.isoYear}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PrimaryNavy,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                            AdminStatusBadge(
+                                                text = when (round.status) {
+                                                    VeggieRoundStatus.OPEN -> strings.roundStatusOpen
+                                                    VeggieRoundStatus.CLOSED -> strings.roundStatusClosed
+                                                    VeggieRoundStatus.SETTLED -> strings.roundStatusSettled
+                                                },
+                                                type = when (round.status) {
+                                                    VeggieRoundStatus.OPEN -> AdminBadgeType.SUCCESS
+                                                    VeggieRoundStatus.CLOSED -> AdminBadgeType.WARNING
+                                                    VeggieRoundStatus.SETTLED -> AdminBadgeType.NAVY
+                                                }
+                                            )
+                                            if (hasUnsavedChanges) {
+                                                AdminStatusBadge(
+                                                    text = strings.unsavedChangesBadge,
+                                                    type = AdminBadgeType.WARNING
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (showScale) {
+                                    renderScaleStatusBar()
+                                }
+                            }
                         }
-                        ScaleStatusBar(
-                            scaleState = scaleState,
-                            actionLabel = strings.scaleUseMatrixBtn,
-                            actionEnabled = canApplyScaleToFocusedCell(),
-                            onActionClick = { applyScaleToFocusedCell() },
-                            hintText = matrixHintText,
-                            isInputActive = isCellWeightReady,
-                            compact = true,
-                            modifier = Modifier.align(Alignment.CenterStart)
-                        )
                     }
 
-                    Surface(
-                        onClick = { showRoundSettings = !showRoundSettings },
-                        shape = RoundedCornerShape(6.dp),
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, DividerBorder),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(width = 48.dp, height = 20.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (showRoundSettings) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (showRoundSettings) strings.hideRoundSettingsBtn else strings.showRoundSettingsBtn,
-                                tint = PrimaryNavy,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = !showRoundSettings && entries.isNotEmpty(),
-                        enter = fadeIn(animationSpec = tween(durationMillis = 180)),
-                        exit = fadeOut(animationSpec = tween(durationMillis = 120)),
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            onClick = { showRoundSettings = !showRoundSettings },
+                            shape = RoundedCornerShape(6.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(1.dp, DividerBorder),
+                            shadowElevation = 1.dp,
+                            modifier = Modifier.size(width = 48.dp, height = 22.dp)
                         ) {
-                            if (onResetChanges != null) {
-                                MatrixCompactDraftActionButton(
-                                    label = strings.resetChangesBtn,
-                                    icon = Icons.Default.Restore,
-                                    enabled = hasUnsavedChanges && !isSaving,
-                                    activeColor = ColorDangerCrimson,
-                                    onClick = { showConfirmResetChanges = true }
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (showRoundSettings) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = if (showRoundSettings) strings.hideRoundSettingsBtn else strings.showRoundSettingsBtn,
+                                    tint = PrimaryNavy,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
+                        }
 
-                            when (round.status) {
-                                VeggieRoundStatus.OPEN -> {
-                                    MatrixCompactDraftActionButton(
-                                        label = strings.saveChangesBtn,
-                                        icon = Icons.Default.Save,
-                                        enabled = hasUnsavedChanges && !isSaving,
-                                        activeColor = AccentNavy,
-                                        onClick = { onSaveDraft(null) }
+                        if (handleToggleMaximize != null) {
+                            Surface(
+                                onClick = handleToggleMaximize,
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isMaximized) AccentNavy else SurfaceWhite,
+                                border = BorderStroke(1.dp, if (isMaximized) AccentNavy else DividerBorder),
+                                shadowElevation = 1.dp,
+                                modifier = Modifier.size(width = 34.dp, height = 22.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isMaximized) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
+                                        contentDescription = if (isMaximized) strings.restoreMatrixBtn else strings.maximizeMatrixBtn,
+                                        tint = if (isMaximized) SurfaceWhite else PrimaryNavy,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
-                                VeggieRoundStatus.CLOSED -> {
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !showRoundSettings && entries.isNotEmpty(),
+                            enter = fadeIn(animationSpec = tween(durationMillis = 180)),
+                            exit = fadeOut(animationSpec = tween(durationMillis = 120))
+                        ) {
+                            HorizontalScrollableRow(
+                                fillAvailableWidth = true,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (onResetChanges != null) {
                                     MatrixCompactDraftActionButton(
-                                        label = strings.saveDraftBtn,
-                                        icon = Icons.Default.Save,
+                                        label = strings.resetChangesBtn,
+                                        icon = Icons.Default.Restore,
                                         enabled = hasUnsavedChanges && !isSaving,
-                                        activeColor = AccentNavy,
-                                        onClick = { onSaveDraft(null) }
+                                        activeColor = ColorDangerCrimson,
+                                        onClick = { showConfirmResetChanges = true }
                                     )
                                 }
-                                VeggieRoundStatus.SETTLED -> {
-                                    MatrixCompactDraftActionButton(
-                                        label = strings.updateSettledRoundBtn,
-                                        icon = Icons.Default.Edit,
-                                        enabled = !isSaving,
-                                        activeColor = AccentNavy,
-                                        onClick = { showConfirmSettle = true }
-                                    )
+
+                                when (round.status) {
+                                    VeggieRoundStatus.OPEN -> {
+                                        MatrixCompactDraftActionButton(
+                                            label = strings.saveChangesBtn,
+                                            icon = Icons.Default.Save,
+                                            enabled = hasUnsavedChanges && !isSaving,
+                                            activeColor = AccentNavy,
+                                            onClick = { onSaveDraft(null) }
+                                        )
+                                    }
+                                    VeggieRoundStatus.CLOSED -> {
+                                        MatrixCompactDraftActionButton(
+                                            label = strings.saveDraftBtn,
+                                            icon = Icons.Default.Save,
+                                            enabled = hasUnsavedChanges && !isSaving,
+                                            activeColor = AccentNavy,
+                                            onClick = { onSaveDraft(null) }
+                                        )
+                                    }
+                                    VeggieRoundStatus.SETTLED -> {
+                                        MatrixCompactDraftActionButton(
+                                            label = strings.updateSettledRoundBtn,
+                                            icon = Icons.Default.Edit,
+                                            enabled = !isSaving,
+                                            activeColor = AccentNavy,
+                                            onClick = { showConfirmSettle = true }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -742,24 +927,7 @@ fun AdminVeggieSettlementMatrix(
         }
 
         if (!allowCollapseSettingsCard && scaleState != null && scaleState.config.enabled && entries.isNotEmpty()) {
-            val activeCell = focusedCell
-            val isCellWeightReady = activeCell != null &&
-                entries.any { it.id == activeCell.entryId } &&
-                isWeightCell(activeCell)
-            val matrixHintText = when {
-                activeCell == null || entries.none { it.id == activeCell.entryId } -> strings.scaleSelectCellHint
-                !isWeightCell(activeCell) -> strings.scaleNonWeightCellHint
-                else -> null
-            }
-            ScaleStatusBar(
-                scaleState = scaleState,
-                actionLabel = strings.scaleUseMatrixBtn,
-                actionEnabled = canApplyScaleToFocusedCell(),
-                onActionClick = { applyScaleToFocusedCell() },
-                hintText = matrixHintText,
-                isInputActive = isCellWeightReady,
-                compact = true
-            )
+            renderScaleStatusBar()
         }
 
         // 2. 2D Settlement Matrix Table
@@ -787,7 +955,7 @@ fun AdminVeggieSettlementMatrix(
                     ) {
                         // 1. Fixed Product Name Header
                         Box(
-                            modifier = Modifier.width(COL_PRODUCT_WIDTH).height(88.dp),
+                            modifier = Modifier.width(COL_PRODUCT_WIDTH).height(metrics.headerHeight),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Text(
@@ -802,20 +970,23 @@ fun AdminVeggieSettlementMatrix(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .horizontalScroll(horizontalScrollState)
+                                .draggableHorizontalScroll(horizontalScrollState)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 roundCustomers.forEach { (_, customerName) ->
                                     Box(
                                         modifier = Modifier
                                             .width(COL_CUSTOMER_WIDTH)
-                                            .height(88.dp)
+                                            .height(metrics.headerHeight)
                                             .padding(horizontal = 2.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = Formatting.formatShortName(customerName, 14),
-                                            fontSize = 11.sp,
+                                            text = Formatting.formatShortName(
+                                                customerName,
+                                                maxChars = if (isCompactHeight) 10 else 14
+                                            ),
+                                            fontSize = if (isCompactHeight) 10.sp else 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = SurfaceWhite,
                                             maxLines = 1,
@@ -833,7 +1004,7 @@ fun AdminVeggieSettlementMatrix(
                         Box(
                             modifier = Modifier
                                 .width(COL_DIVIDER_WIDTH)
-                                .height(88.dp),
+                                .height(metrics.headerHeight),
                             contentAlignment = Alignment.Center
                         ) {
                             Surface(
@@ -911,20 +1082,20 @@ fun AdminVeggieSettlementMatrix(
                                     .fillMaxWidth()
                                     .border(0.5.dp, DividerBorder)
                                     .background(SurfaceWhite)
-                                    .padding(vertical = 4.dp, horizontal = 8.dp),
+                                    .padding(vertical = metrics.rowVerticalPadding, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // 1. Product Name & Unit (Fixed Left)
                                 Column(
                                     modifier = Modifier.width(COL_PRODUCT_WIDTH).padding(end = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(metrics.cellVerticalSpacing)
                                 ) {
                                     Text(
                                         text = rowInfo.productName,
-                                        fontSize = 13.sp,
+                                        fontSize = metrics.productNameFontSize,
                                         fontWeight = FontWeight.Bold,
                                         color = PrimaryNavy,
-                                        maxLines = 2,
+                                        maxLines = metrics.productNameMaxLines,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     if (rowInfo.deliveryUnitName != rowInfo.unitName) {
@@ -944,7 +1115,7 @@ fun AdminVeggieSettlementMatrix(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .horizontalScroll(horizontalScrollState)
+                                        .draggableHorizontalScroll(horizontalScrollState)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         roundCustomers.forEach { (userId, _) ->
@@ -981,11 +1152,11 @@ fun AdminVeggieSettlementMatrix(
 
                                                     Column(
                                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                        verticalArrangement = Arrangement.spacedBy(metrics.cellVerticalSpacing)
                                                     ) {
                                                         Text(
                                                             text = "$orderedFormatted ${rowInfo.unitName}",
-                                                            fontSize = 10.sp,
+                                                            fontSize = metrics.microLabelFontSize,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = TextSecondaryMuted,
                                                             maxLines = 1
@@ -1001,7 +1172,7 @@ fun AdminVeggieSettlementMatrix(
                                                             allowDecimals = rowInfo.deliveryAllowDecimals,
                                                             isBold = true,
                                                             isHighlighted = isDifferentFromOrdered,
-                                                            fontSize = 12.5.sp,
+                                                            fontSize = metrics.inputFontSize,
                                                             focusRequester = matrixFocusRequesters[entry.id],
                                                             prevFocusRequester = prevReq,
                                                             nextFocusRequester = nextReq,
@@ -1013,11 +1184,11 @@ fun AdminVeggieSettlementMatrix(
                                                                     nextFocusRequester = nextReq
                                                                 )
                                                             },
-                                                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                                                            modifier = Modifier.fillMaxWidth().height(metrics.inputHeight)
                                                         )
                                                         Text(
                                                             text = Formatting.formatBrl(shareCents),
-                                                            fontSize = 10.5.sp,
+                                                            fontSize = metrics.microLabelFontSize,
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (shareCents > 0L) AccentNavy else TextSecondaryMuted,
                                                             maxLines = 1
@@ -1033,7 +1204,7 @@ fun AdminVeggieSettlementMatrix(
                                 Box(
                                     modifier = Modifier
                                         .width(COL_DIVIDER_WIDTH)
-                                        .height(52.dp),
+                                        .height(metrics.rowDividerHeight),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (showBuyerOverview || animatedOverviewWidth > 0.dp) {
@@ -1055,7 +1226,7 @@ fun AdminVeggieSettlementMatrix(
                                     ) {
                                         Column(
                                             modifier = Modifier.width(OVERVIEW_TOTAL_WIDTH),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            verticalArrangement = Arrangement.spacedBy(metrics.cellVerticalSpacing)
                                         ) {
                                             // Top row: Total Ordered Qty directly over Column 1
                                             Row(
@@ -1068,7 +1239,7 @@ fun AdminVeggieSettlementMatrix(
                                                 ) {
                                                     Text(
                                                         text = "$formattedTotalOrdered ${rowInfo.unitName}",
-                                                        fontSize = 10.sp,
+                                                        fontSize = metrics.microLabelFontSize,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = TextSecondaryMuted,
                                                         maxLines = 1,
@@ -1083,7 +1254,7 @@ fun AdminVeggieSettlementMatrix(
                                                     if (savedCatalogPrice != null && savedCatalogPrice > 0L) {
                                                         Text(
                                                             text = Formatting.formatBrl(savedCatalogPrice),
-                                                            fontSize = 10.sp,
+                                                            fontSize = metrics.microLabelFontSize,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = TextSecondaryMuted,
                                                             maxLines = 1,
@@ -1094,10 +1265,21 @@ fun AdminVeggieSettlementMatrix(
                                                 Spacer(modifier = Modifier.width(COL_TOTAL_SPENT_WIDTH + COL_EFFECTIVE_PRICE_WIDTH + COL_SCROLLBAR_GUTTER))
                                             }
 
+                                            val draftPriceCents = draftMarketPrices[rowInfo.productId]
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
+                                            val draftSpentCents = draftTotalSpent[rowInfo.productId]
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
+                                            val priceMismatch = VeggieSettlementCalculator.detectPriceTotalMismatch(
+                                                unitPriceCents = draftPriceCents,
+                                                totalSpentCents = draftSpentCents,
+                                                totalQtyScaled = totalDeliveredScaled
+                                            )
+
                                             // Middle row: Delivered, Market Price input, Total Spent input, Effective Price
-                                            // All in ONE single 36.dp row, perfectly centered and in one line
                                             Row(
-                                                modifier = Modifier.width(OVERVIEW_TOTAL_WIDTH).height(36.dp),
+                                                modifier = Modifier.width(OVERVIEW_TOTAL_WIDTH).height(metrics.inputHeight),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Delivered Qty
@@ -1107,7 +1289,7 @@ fun AdminVeggieSettlementMatrix(
                                                 ) {
                                                     Text(
                                                         text = "$formattedTotalDelivered ${rowInfo.deliveryUnitName}",
-                                                        fontSize = 12.5.sp,
+                                                        fontSize = metrics.inputFontSize,
                                                         fontWeight = FontWeight.Bold,
                                                         color = PrimaryNavy,
                                                         maxLines = 1,
@@ -1140,11 +1322,11 @@ fun AdminVeggieSettlementMatrix(
                                                         placeholder = "0,00",
                                                         isHighlighted = highlightZeroPrice,
                                                         highlightColor = ColorWarningAmber,
-                                                        fontSize = 12.5.sp,
+                                                        fontSize = metrics.inputFontSize,
                                                         focusRequester = priceFocusRequesters[rowInfo.productId],
                                                         prevFocusRequester = prevPriceReq,
                                                         nextFocusRequester = nextPriceReq,
-                                                        modifier = Modifier.fillMaxWidth().height(36.dp)
+                                                        modifier = Modifier.fillMaxWidth().height(metrics.inputHeight)
                                                     )
                                                 }
 
@@ -1172,26 +1354,15 @@ fun AdminVeggieSettlementMatrix(
                                                         isBold = true,
                                                         isHighlighted = highlightZeroPrice,
                                                         highlightColor = ColorWarningAmber,
-                                                        fontSize = 12.5.sp,
+                                                        fontSize = metrics.inputFontSize,
                                                         focusRequester = spentFocusRequesters[rowInfo.productId],
                                                         prevFocusRequester = prevSpentReq,
                                                         nextFocusRequester = nextSpentReq,
-                                                        modifier = Modifier.fillMaxWidth().height(36.dp)
+                                                        modifier = Modifier.fillMaxWidth().height(metrics.inputHeight)
                                                     )
                                                 }
 
                                                 // Effective Unit Price (Read-Only)
-                                                val draftPriceCents = draftMarketPrices[rowInfo.productId]
-                                                    ?.takeIf { it.isNotBlank() }
-                                                    ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
-                                                val draftSpentCents = draftTotalSpent[rowInfo.productId]
-                                                    ?.takeIf { it.isNotBlank() }
-                                                    ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
-                                                val priceMismatch = VeggieSettlementCalculator.detectPriceTotalMismatch(
-                                                    unitPriceCents = draftPriceCents,
-                                                    totalSpentCents = draftSpentCents,
-                                                    totalQtyScaled = totalDeliveredScaled
-                                                )
                                                 Box(
                                                     modifier = Modifier.width(COL_EFFECTIVE_PRICE_WIDTH).padding(horizontal = 4.dp),
                                                     contentAlignment = Alignment.CenterEnd
@@ -1228,31 +1399,22 @@ fun AdminVeggieSettlementMatrix(
                                                 Spacer(modifier = Modifier.width(COL_SCROLLBAR_GUTTER))
                                             }
 
-                                            // Bottom row: mismatch warning label if Total Spent overrides Unit Price, otherwise spacer
-                                            val rowDraftPrice = draftMarketPrices[rowInfo.productId]
-                                                ?.takeIf { it.isNotBlank() }
-                                                ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
-                                            val rowDraftSpent = draftTotalSpent[rowInfo.productId]
-                                                ?.takeIf { it.isNotBlank() }
-                                                ?.let { de.joelneumann.lojinha.ui.viewmodel.admin.AdminVeggieViewModel.parseBrlInputToCents(it) }
-                                            val rowMismatch = VeggieSettlementCalculator.detectPriceTotalMismatch(
-                                                unitPriceCents = rowDraftPrice,
-                                                totalSpentCents = rowDraftSpent,
-                                                totalQtyScaled = totalDeliveredScaled
-                                            )
-                                            Row(
-                                                modifier = Modifier.width(OVERVIEW_TOTAL_WIDTH).padding(end = COL_SCROLLBAR_GUTTER + 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.End
-                                            ) {
-                                                Text(
-                                                    text = if (rowMismatch != null) strings.adminPriceMismatchEffectiveFromTotal else " ",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (rowMismatch != null) ColorWarningAmber else androidx.compose.ui.graphics.Color.Transparent,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                            // Bottom row: mismatch warning label only when Total Spent overrides Unit Price
+                                            if (priceMismatch != null) {
+                                                Row(
+                                                    modifier = Modifier.width(OVERVIEW_TOTAL_WIDTH).padding(end = COL_SCROLLBAR_GUTTER + 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.End
+                                                ) {
+                                                    Text(
+                                                        text = strings.adminPriceMismatchEffectiveFromTotal,
+                                                        fontSize = metrics.microLabelFontSize,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = ColorWarningAmber,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1277,7 +1439,7 @@ fun AdminVeggieSettlementMatrix(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(SurfaceContainerLight)
-                            .padding(vertical = 6.dp, horizontal = 8.dp),
+                            .padding(vertical = metrics.footerFeeVerticalPadding, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -1290,7 +1452,7 @@ fun AdminVeggieSettlementMatrix(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .horizontalScroll(horizontalScrollState)
+                                .draggableHorizontalScroll(horizontalScrollState)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 roundCustomers.forEach { (userId, _) ->
@@ -1310,7 +1472,7 @@ fun AdminVeggieSettlementMatrix(
                         Box(
                             modifier = Modifier
                                 .width(COL_DIVIDER_WIDTH)
-                                .height(28.dp),
+                                .height(metrics.footerDividerHeight),
                             contentAlignment = Alignment.Center
                         ) {
                             if (showBuyerOverview || animatedOverviewWidth > 0.dp) {
@@ -1354,7 +1516,7 @@ fun AdminVeggieSettlementMatrix(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(SurfaceContainerHighLight)
-                            .padding(vertical = 8.dp, horizontal = 8.dp),
+                            .padding(vertical = metrics.footerTotalVerticalPadding, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -1367,7 +1529,7 @@ fun AdminVeggieSettlementMatrix(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .horizontalScroll(horizontalScrollState)
+                                .draggableHorizontalScroll(horizontalScrollState)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 roundCustomers.forEach { (userId, _) ->
@@ -1387,7 +1549,7 @@ fun AdminVeggieSettlementMatrix(
                         Box(
                             modifier = Modifier
                                 .width(COL_DIVIDER_WIDTH)
-                                .height(28.dp),
+                                .height(metrics.footerDividerHeight),
                             contentAlignment = Alignment.Center
                         ) {
                             if (showBuyerOverview || animatedOverviewWidth > 0.dp) {
@@ -1445,6 +1607,7 @@ fun AdminVeggieSettlementMatrix(
                     }
                 }
             }
+        }
         }
     }
 
@@ -1595,7 +1758,9 @@ private fun MatrixDraftActionButton(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = contentColor
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -1638,7 +1803,8 @@ private fun MatrixCompactDraftActionButton(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = contentColor,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

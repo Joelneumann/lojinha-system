@@ -25,6 +25,7 @@ import de.joelneumann.lojinha.ui.components.admin.AdminExpandableSection
 import de.joelneumann.lojinha.ui.components.admin.AdminStatusBadge
 import de.joelneumann.lojinha.ui.components.admin.DualUnitBadge
 import de.joelneumann.lojinha.ui.components.general.ConfirmationDialog
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.components.general.SearchInputField
 import de.joelneumann.lojinha.ui.components.veggie.VeggieProductImage
 import de.joelneumann.lojinha.ui.i18n.I18n
@@ -116,7 +117,7 @@ fun AdminVeggieCatalogSection(
     ) {
         // Top Action Bar matching Product tab style and 56dp height
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isNarrow = maxWidth < 920.dp
+            val isNarrow = maxWidth < 1040.dp
 
             if (isNarrow) {
                 Column(
@@ -135,61 +136,76 @@ fun AdminVeggieCatalogSection(
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    HorizontalScrollableRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        fillAvailableWidth = true,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AdminCountPill(
-                            text = countText,
-                            modifier = Modifier.fillMaxHeight()
-                        )
-                        VeggieSortButton(
-                            selectedOption = selectedSortOption,
-                            onOptionSelected = { selectedSortOption = it },
-                            modifier = Modifier.fillMaxHeight()
-                        )
-                        VeggieUnitFilterButton(
-                            selectedUnitId = selectedUnitFilterId,
-                            unitTypes = unitTypes,
-                            onUnitSelected = { selectedUnitFilterId = it },
-                            modifier = Modifier.fillMaxHeight()
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Button(
-                            onClick = { showUnitsDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxHeight()
+                        Row(
+                            modifier = Modifier.height(44.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.manageUnitTypesBtn, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1)
+                            AdminCountPill(
+                                text = countText,
+                                modifier = Modifier.fillMaxHeight()
+                            )
+                            VeggieSortButton(
+                                selectedOption = selectedSortOption,
+                                onOptionSelected = { selectedSortOption = it },
+                                modifier = Modifier.fillMaxHeight()
+                            )
+                            VeggieUnitFilterButton(
+                                selectedUnitId = selectedUnitFilterId,
+                                unitTypes = unitTypes,
+                                onUnitSelected = { selectedUnitFilterId = it },
+                                modifier = Modifier.fillMaxHeight()
+                            )
                         }
-                        Button(
-                            onClick = {
-                                val defaultUnitId = unitTypes.firstOrNull { it.isActive }?.id ?: "unit_kg"
-                                editingProduct = VeggieProduct(
-                                    id = generateUuid(),
-                                    name = "",
-                                    description = null,
-                                    estimatedPriceCents = null,
-                                    unitTypeId = defaultUnitId,
-                                    imageFileName = null,
-                                    isActive = true,
-                                    isDeleted = false,
-                                    updatedAt = currentTimeMillis()
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.fillMaxHeight()
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            modifier = Modifier.height(44.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.addVeggieProduct, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1)
+                            Button(
+                                onClick = { showUnitsDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxHeight()
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.manageUnitTypesBtn, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            }
+                            Button(
+                                onClick = {
+                                    val defaultUnitId = unitTypes.firstOrNull { it.isActive }?.id ?: "unit_kg"
+                                    editingProduct = VeggieProduct(
+                                        id = generateUuid(),
+                                        name = "",
+                                        description = null,
+                                        estimatedPriceCents = null,
+                                        unitTypeId = defaultUnitId,
+                                        imageFileName = null,
+                                        isActive = true,
+                                        isDeleted = false,
+                                        updatedAt = currentTimeMillis()
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentNavy),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxHeight()
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.addVeggieProduct, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
@@ -240,7 +256,7 @@ fun AdminVeggieCatalogSection(
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.manageUnitTypesBtn, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1)
+                        Text(strings.manageUnitTypesBtn, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
 
                     Button(
@@ -265,7 +281,7 @@ fun AdminVeggieCatalogSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.addVeggieProduct, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1)
+                        Text(strings.addVeggieProduct, fontWeight = FontWeight.Bold, color = SurfaceWhite, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -521,9 +537,11 @@ private fun VeggieCatalogProductRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = product.name,
@@ -579,15 +597,17 @@ private fun VeggieCatalogProductRow(
                         ?: strings.veggieEstimatedPriceUnknown,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (product.estimatedPriceCents != null) AccentNavy else TextSecondaryMuted
+                    color = if (product.estimatedPriceCents != null) AccentNavy else TextSecondaryMuted,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onEdit, modifier = Modifier.requiredSize(36.dp)) {
                     Icon(Icons.Default.Edit, contentDescription = strings.edit, tint = AccentNavy, modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = onToggleActive, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onToggleActive, modifier = Modifier.requiredSize(36.dp)) {
                     Icon(
                         imageVector = if (product.isActive) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = if (product.isActive) strings.disable else strings.enable,
@@ -595,7 +615,7 @@ private fun VeggieCatalogProductRow(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.requiredSize(36.dp)) {
                     Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = ColorDangerCrimson, modifier = Modifier.size(18.dp))
                 }
             }

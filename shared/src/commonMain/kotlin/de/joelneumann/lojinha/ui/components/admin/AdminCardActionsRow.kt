@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.joelneumann.lojinha.ui.components.general.HorizontalScrollableRow
 import de.joelneumann.lojinha.ui.i18n.I18n
 import de.joelneumann.lojinha.ui.theme.*
 
@@ -32,8 +33,9 @@ fun AdminCardActionsRow(
 ) {
     val strings = I18n.current
 
-    Row(
+    HorizontalScrollableRow(
         modifier = modifier.fillMaxWidth(),
+        fillAvailableWidth = true,
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -61,7 +63,9 @@ fun AdminCardActionsRow(
                         text = strings.edit,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = SurfaceWhite
+                        color = SurfaceWhite,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -89,7 +93,9 @@ fun AdminCardActionsRow(
                             text = strings.history,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PrimaryNavy
+                            color = PrimaryNavy,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -118,7 +124,9 @@ fun AdminCardActionsRow(
                             text = strings.shoppingListAddToBtn,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = AccentNavy
+                            color = AccentNavy,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -147,7 +155,9 @@ fun AdminCardActionsRow(
                             text = strings.customExpense,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PrimaryNavy
+                            color = PrimaryNavy,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -176,7 +186,9 @@ fun AdminCardActionsRow(
                             text = strings.customIncome,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PrimaryNavy
+                            color = PrimaryNavy,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -205,7 +217,9 @@ fun AdminCardActionsRow(
                             text = strings.printTransactions,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PrimaryNavy
+                            color = PrimaryNavy,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -218,6 +232,8 @@ fun AdminCardActionsRow(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.width(12.dp))
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -242,7 +258,9 @@ fun AdminCardActionsRow(
                         text = toggleStatusText.trim(),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isStatusActive) ColorWarningAmber else ColorSuccessEmerald
+                        color = if (isStatusActive) ColorWarningAmber else ColorSuccessEmerald,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -267,7 +285,9 @@ fun AdminCardActionsRow(
                         text = strings.delete,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = SurfaceWhite
+                        color = SurfaceWhite,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
